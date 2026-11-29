@@ -46,17 +46,41 @@ BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.pl
 echo "App: $APP ($BUNDLE_ID)"
 
 echo "=== Starting a simulator ==="
-DEVICE=$(xcrun simctl list devices available -j | python3 -c '
+# A fresh iPhone on the newest iOS runtime, so nothing from earlier runs gets in the way.
+RUNTIME=$(xcrun simctl list runtimes available -j | python3 -c '
 import json, sys
-data = json.load(sys.stdin)["devices"]
-phones = [(rt, d) for rt, ds in data.items() if "iOS" in rt for d in ds if d["name"].startswith("iPhone")]
-phones.sort(key=lambda x: x[0])
-print(phones[-1][1]["udid"] if phones else "")
+rts = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")]
+rts.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
+print(rts[-1]["identifier"] if rts else "")
 ')
-[ -n "$DEVICE" ] || { warn "No iPhone simulator available; crash test skipped."; exit 0; }
-xcrun simctl boot "$DEVICE" 2>/dev/null || true
-xcrun simctl bootstatus "$DEVICE" -b > /dev/null 2>&1 || true
-xcrun simctl install "$DEVICE" "$APP" || { warn "Could not install on the simulator; crash test skipped."; exit 0; }
+DEVTYPE=$(xcrun simctl list devicetypes -j | python3 -c '
+import json, sys
+types = [t for t in json.load(sys.stdin)["devicetypes"] if t["name"].startswith("iPhone") and "Pro" in t["name"] and "Max" not in t["name"]]
+print(types[-1]["identifier"] if types else "")
+')
+echo "Runtime: $RUNTIME  Device: $DEVTYPE"
+[ -n "$RUNTIME" ] && [ -n "$DEVTYPE" ] || { warn "No iOS simulator runtime available; crash test skipped."; exit 0; }
+DEVICE=$(xcrun simctl create "MochiSmoke" "$DEVTYPE" "$RUNTIME")
+[ -n "$DEVICE" ] || { warn "Could not create a simulator; crash test skipped."; exit 0; }
+
+booted=0
+for attempt in 1 2 3; do
+  xcrun simctl boot "$DEVICE" 2>/dev/null || true
+  if xcrun simctl bootstatus "$DEVICE" -b > /dev/null 2>&1; then booted=1; break; fi
+  echo "Simulator didn't finish starting (try $attempt); restarting it"
+  xcrun simctl shutdown "$DEVICE" 2>/dev/null || true
+  sleep 10
+done
+[ "$booted" = 1 ] || { warn "Simulator never finished starting; crash test skipped."; exit 0; }
+sleep 15 # let SpringBoard settle
+
+installed=0
+for attempt in 1 2 3; do
+  if xcrun simctl install "$DEVICE" "$APP"; then installed=1; break; fi
+  echo "Install failed (try $attempt); waiting and trying again"
+  sleep 20
+done
+[ "$installed" = 1 ] || { warn "Could not install on the simulator; crash test skipped."; exit 0; }
 
 # Allow notifications etc. so permission pop-ups don't get in the way.
 xcrun simctl privacy "$DEVICE" grant all "$BUNDLE_ID" 2>/dev/null || true
