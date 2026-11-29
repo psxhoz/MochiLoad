@@ -20,12 +20,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.29",
-          "buildVersion": "29",
-          "date": "2026-11-29T04:50:30Z",
-          "localizedDescription": "Crash test: fresh simulator, wait until booted, retry install",
+          "version": "1.0.31",
+          "buildVersion": "31",
+          "date": "2026-11-29T05:12:34Z",
+          "localizedDescription": "Crash test: pick an iPhone model the iOS runtime supports",
           "downloadURL": "https://github.com/psxhoz/MochiLoad/releases/download/latest-build/MochiLoad.ipa",
-          "size": 39866163,
+          "size": 39866636,
           "minOSVersion": "15.0"
         }
       ],
