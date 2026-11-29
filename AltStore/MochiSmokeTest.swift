@@ -34,6 +34,8 @@ enum MochiSmokeTest
 
         // Show every Settings row so every screen gets opened.
         SettingsViewController.mochiShowsAdvanced = true
+        // Skip the first-time setup steps so the main screen opens (still signed out and not paired).
+        UserDefaults.standard.hasCompletedOnboarding = true
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
             self.waitForTabs(attempt: 0)
