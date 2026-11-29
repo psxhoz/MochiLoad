@@ -28,6 +28,8 @@ if ! xcodebuild build \
     CODE_SIGN_IDENTITY=- \
     PROVISIONING_PROFILE_SPECIFIER="" \
     ONLY_ACTIVE_ARCH=YES \
+    ARCHS=arm64 \
+    EXCLUDED_ARCHS=x86_64 \
     > "$OUT/sim-build.log" 2>&1; then
   echo "=== Simulator build errors ==="
   grep -E "error:" "$OUT/sim-build.log" | sort -u | head -40
