@@ -1490,3 +1490,32 @@ extension SettingsViewController
         self.tableView.tableFooterView = stack
     }
 }
+
+// MARK: - MochiLoad automatic crash test (CI only)
+extension SettingsViewController
+{
+    /// Rows that open a screen, for the CI crash test. Skips anything that leaves the app or changes data.
+    func mochiSmokeTestIndexPaths() -> [IndexPath]
+    {
+        var result: [IndexPath] = []
+        for (sectionIndex, section) in Section.allCases.enumerated() where sectionIndex < self.tableView.numberOfSections
+        {
+            switch section
+            {
+            case .signIn:
+                if self.tableView.numberOfRows(inSection: sectionIndex) > 0
+                {
+                    result.append(IndexPath(row: 0, section: sectionIndex))
+                }
+            case .advancedSettings:
+                for (row, item) in AdvancedSettingsRow.allCases.enumerated() where item != .sendFeedback && item != .refreshAttempts
+                {
+                    result.append(IndexPath(row: row, section: sectionIndex))
+                }
+            default:
+                break
+            }
+        }
+        return result
+    }
+}

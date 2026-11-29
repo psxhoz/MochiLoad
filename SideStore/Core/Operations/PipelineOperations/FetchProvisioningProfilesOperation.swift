@@ -101,6 +101,9 @@ class FetchProvisioningProfilesOperation: BasePipelineOperation<InstallAppOperat
     }
 
 
+    /// Set when MochiLoad's running bundle ID can't be registered on this team.
+    private static var mochiSelfIDUnavailable = false
+
     private func getPreferredBundleID(for targetAppBundle: ALTApplication, team: ALTTeam) async -> String? {
         await DatabaseManager.shared.persistentContainer.performBackgroundTask { [weak self] (context) -> String? in
             guard let self else { return nil }
@@ -144,7 +147,14 @@ class FetchProvisioningProfilesOperation: BasePipelineOperation<InstallAppOperat
                                           parentAppBundle: ALTApplication?,
                                           team: ALTTeam) async throws -> ALTProvisioningProfile {
         let parentID: String
-        if let preferredBundleID = await self.getPreferredBundleID(for: targetAppBundle, team: team) {
+        let isMochiLoadItself = targetAppBundle.isAltStoreApp || parentAppBundle?.isAltStoreApp == true
+        if isMochiLoadItself, !Self.mochiSelfIDUnavailable, !Bundle.Info.activeBundleIdentifier.isEmpty {
+            // MochiLoad: updating MochiLoad must keep the exact ID of the MochiLoad that's running now.
+            // A different ID (e.g. first installed with Sideloadly/Feather, then a team ID added here)
+            // makes iOS install a second MochiLoad next to the old one.
+            parentID = Bundle.Info.activeBundleIdentifier
+            self.debugLog("[FetchProvisioningProfiles] MochiLoad self-update: keeping running bundle ID \(parentID)")
+        } else if let preferredBundleID = await self.getPreferredBundleID(for: targetAppBundle, team: team) {
             parentID = preferredBundleID
         } else if self.context.appendTeamID {
             parentID = "\(self.context.targetBundleIdentifier).\(team.identifier)"
@@ -174,7 +184,15 @@ class FetchProvisioningProfilesOperation: BasePipelineOperation<InstallAppOperat
         }
         
         self.debugLog("[FetchProvisioningProfiles] Registering App ID with name '\(preferredName)' and bundleID '\(bundleID)'...")
-        let appID = try await self.registerAppID(for: targetAppBundle, name: preferredName, bundleIdentifier: bundleID, team: team)
+        let appID: ALTAppID
+        do {
+            appID = try await self.registerAppID(for: targetAppBundle, name: preferredName, bundleIdentifier: bundleID, team: team)
+        } catch where isMochiLoadItself && !Self.mochiSelfIDUnavailable {
+            // The running ID belongs to another team (e.g. a paid certificate). Fall back to the usual ID.
+            self.debugLog("[FetchProvisioningProfiles] Could not use running bundle ID for MochiLoad (\(error)); falling back.")
+            Self.mochiSelfIDUnavailable = true
+            return try await self.provisionAndFetchProfile(for: targetAppBundle, parentAppBundle: parentAppBundle, team: team)
+        }
         self.debugLog("[FetchProvisioningProfiles] App ID registered successfully: \(appID.bundleIdentifier) (\(appID.identifier))")
         
         self.debugLog("[FetchProvisioningProfiles] Updating features for App ID \(appID.bundleIdentifier)...")

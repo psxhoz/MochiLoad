@@ -1,0 +1,282 @@
+//
+//  MochiSmokeTest.swift
+//  MochiLoad
+//
+//  Automatic crash test, used by CI only. When MochiLoad is launched in the iOS Simulator with
+//  `-MochiSmokeTest`, it taps through every tab and opens every Settings screen by itself, the way
+//  a person would, in the "fresh install" state (signed out, not paired). If anything crashes, the
+//  process dies before printing "MOCHI_SMOKE: DONE" and the build fails before reaching anyone's phone.
+//  Without the launch argument this does nothing.
+//
+
+import UIKit
+
+enum MochiSmokeTest
+{
+    static var isEnabled: Bool {
+        ProcessInfo.processInfo.arguments.contains("-MochiSmokeTest")
+    }
+
+    private static var steps: [(name: String, action: () -> Void)] = []
+    private static let stepDelay: TimeInterval = 2.0
+
+    static func log(_ message: String)
+    {
+        print("MOCHI_SMOKE: \(message)")
+        fflush(stdout)
+    }
+
+    /// Called from the app delegate at launch.
+    static func start()
+    {
+        guard self.isEnabled else { return }
+        self.log("start")
+
+        // Show every Settings row so every screen gets opened.
+        SettingsViewController.mochiShowsAdvanced = true
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            self.waitForTabs(attempt: 0)
+        }
+    }
+
+    // MARK: - Finding screens
+
+    private static var keyWindow: UIWindow? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? scenes.first?.windows.first
+    }
+
+    private static func describeTop() -> String
+    {
+        var controller = self.keyWindow?.rootViewController
+        var names: [String] = []
+        while let current = controller
+        {
+            names.append(String(describing: type(of: current)))
+            controller = current.presentedViewController
+        }
+        return names.joined(separator: " > ")
+    }
+
+    private static func findTabBarController() -> TabBarController?
+    {
+        var controller = self.keyWindow?.rootViewController
+        while let current = controller
+        {
+            if let tabs = current as? TabBarController { return tabs }
+            if let tabs = current.children.compactMap({ $0 as? TabBarController }).first { return tabs }
+            controller = current.presentedViewController
+        }
+        return nil
+    }
+
+    private static func waitForTabs(attempt: Int)
+    {
+        if let tabs = self.findTabBarController()
+        {
+            self.log("tabs ready (\(self.describeTop()))")
+            self.buildSteps(tabs)
+            self.runNextStep()
+        }
+        else if attempt < 40
+        {
+            if attempt % 5 == 0 { self.log("waiting for main screen: \(self.describeTop())") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.waitForTabs(attempt: attempt + 1) }
+        }
+        else
+        {
+            self.log("STUCK: main screen never appeared (\(self.describeTop()))")
+            self.finish()
+        }
+    }
+
+    // MARK: - Steps
+
+    private static func add(_ name: String, _ action: @escaping () -> Void)
+    {
+        self.steps.append((name, action))
+    }
+
+    private static func buildSteps(_ tabs: TabBarController)
+    {
+        // Whatever is on top at launch (setup screens) gets shown first, then closed.
+        self.add("close launch sheets") { self.closeEverything(tabs) }
+
+        let tabCount = tabs.viewControllers?.count ?? 0
+        for round in 0..<2
+        {
+            for index in 0..<tabCount
+            {
+                self.add("tab \(index) (round \(round + 1))") {
+                    self.select(tabIndex: index, in: tabs)
+                }
+                self.add("scroll tab \(index)") {
+                    self.scrollEverything(in: tabs.selectedViewController)
+                }
+            }
+        }
+
+        self.add("app becomes active") {
+            NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        }
+        self.add("app goes to background and back") {
+            NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+            NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+            NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+            NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        }
+
+        // Home buttons
+        self.add("home: open pairing") {
+            self.select(tabIndex: 0, in: tabs)
+            NotificationCenter.default.post(name: .mochiOpenPairing, object: nil)
+        }
+        self.add("close pairing") { self.closeEverything(tabs) }
+        self.add("home: open my apps") { NotificationCenter.default.post(name: .mochiOpenMyApps, object: nil) }
+        self.add("home: refresh all (not paired)") {
+            self.select(tabIndex: 0, in: tabs)
+            NotificationCenter.default.post(name: .mochiRefreshAllApps, object: nil)
+        }
+        self.add("close refresh") { self.closeEverything(tabs) }
+        self.add("home: update MochiLoad") { NotificationCenter.default.post(name: .mochiUpdateMochiLoad, object: nil) }
+        self.add("close update") { self.closeEverything(tabs) }
+
+        // Every Settings screen
+        self.add("open settings") { NotificationCenter.default.post(name: .mochiOpenSettings, object: nil) }
+        self.add("settings: queue rows") {
+            guard let settings = self.settingsViewController(in: tabs) else {
+                self.log("settings screen not found")
+                return
+            }
+            settings.tableView.reloadData()
+            let rows = settings.mochiSmokeTestIndexPaths()
+            self.log("settings rows to open: \(rows.count)")
+
+            // Insert row steps right after this one.
+            var rowSteps: [(name: String, action: () -> Void)] = []
+            for indexPath in rows
+            {
+                rowSteps.append(("settings row \(indexPath.section).\(indexPath.row)", {
+                    guard let settings = self.settingsViewController(in: tabs) else { return }
+                    guard indexPath.section < settings.tableView.numberOfSections,
+                          indexPath.row < settings.tableView.numberOfRows(inSection: indexPath.section) else { return }
+                    settings.tableView.scrollToRow(at: indexPath, at: .middle, animated: false)
+                    settings.tableView(settings.tableView, didSelectRowAt: indexPath)
+                }))
+                rowSteps.append(("scroll opened screen", {
+                    self.scrollEverything(in: tabs.selectedViewController)
+                }))
+                rowSteps.append(("back to settings", { self.closeEverything(tabs) }))
+            }
+            self.steps.insert(contentsOf: rowSteps, at: 0)
+        }
+        self.add("settings: simple mode") {
+            SettingsViewController.mochiShowsAdvanced = false
+            self.settingsViewController(in: tabs)?.tableView.reloadData()
+        }
+        self.add("scroll settings") { self.scrollEverything(in: tabs.selectedViewController) }
+
+        // Back to every tab once more after all of that.
+        for index in 0..<tabCount
+        {
+            self.add("final tab \(index)") { self.select(tabIndex: index, in: tabs) }
+        }
+    }
+
+    private static func runNextStep()
+    {
+        guard !self.steps.isEmpty else {
+            self.log("DONE")
+            self.finish()
+            return
+        }
+
+        let step = self.steps.removeFirst()
+        self.log("step: \(step.name)")
+        step.action()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + self.stepDelay) {
+            self.runNextStep()
+        }
+    }
+
+    private static func finish()
+    {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            exit(0)
+        }
+    }
+
+    // MARK: - Actions
+
+    private static func select(tabIndex index: Int, in tabs: TabBarController)
+    {
+        guard let controllers = tabs.viewControllers, index < controllers.count else { return }
+        let controller = controllers[index]
+        // Go through the delegate like a real tap does.
+        if tabs.delegate?.tabBarController?(tabs, shouldSelect: controller) == false { return }
+        tabs.selectedIndex = index
+        tabs.delegate?.tabBarController?(tabs, didSelect: controller)
+    }
+
+    private static func closeEverything(_ tabs: TabBarController)
+    {
+        if let presented = tabs.presentedViewController
+        {
+            self.log("closing \(String(describing: type(of: presented)))")
+            presented.dismiss(animated: false)
+        }
+        if let navigationController = tabs.selectedViewController as? UINavigationController
+        {
+            navigationController.popToRootViewController(animated: false)
+        }
+    }
+
+    private static func settingsViewController(in tabs: TabBarController) -> SettingsViewController?
+    {
+        for case let navigationController as UINavigationController in tabs.viewControllers ?? []
+        {
+            if let settings = navigationController.viewControllers.first as? SettingsViewController
+            {
+                return settings
+            }
+        }
+        return nil
+    }
+
+    private static func scrollEverything(in controller: UIViewController?)
+    {
+        guard let controller else { return }
+        var top: UIViewController = controller
+        if let navigationController = controller as? UINavigationController, let visible = navigationController.visibleViewController
+        {
+            top = visible
+        }
+        if let presented = top.presentedViewController
+        {
+            top = presented
+        }
+
+        func scroll(_ view: UIView, depth: Int)
+        {
+            guard depth < 12 else { return }
+            if let scrollView = view as? UIScrollView, scrollView.contentSize.height > scrollView.bounds.height
+            {
+                let bottom = CGPoint(x: 0, y: scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
+                scrollView.setContentOffset(bottom, animated: false)
+                scrollView.layoutIfNeeded()
+                scrollView.setContentOffset(CGPoint(x: 0, y: -scrollView.adjustedContentInset.top), animated: false)
+            }
+            for subview in view.subviews
+            {
+                scroll(subview, depth: depth + 1)
+            }
+        }
+
+        if top.isViewLoaded
+        {
+            scroll(top.view, depth: 0)
+        }
+    }
+}
