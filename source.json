@@ -20,12 +20,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.31",
-          "buildVersion": "31",
-          "date": "2026-11-29T05:12:34Z",
-          "localizedDescription": "Crash test: pick an iPhone model the iOS runtime supports",
+          "version": "1.0.32",
+          "buildVersion": "32",
+          "date": "2026-11-29T09:19:29Z",
+          "localizedDescription": "Simple Settings, own tab icons, Feather-installed self-update, auto certificate choice, plain-English errors",
           "downloadURL": "https://github.com/psxhoz/MochiLoad/releases/download/latest-build/MochiLoad.ipa",
-          "size": 39866636,
+          "size": 39918887,
           "minOSVersion": "15.0"
         }
       ],
