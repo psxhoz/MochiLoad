@@ -113,6 +113,11 @@ enum MochiCrashReporter
 
     /// Shows the saved crash once, then deletes it.
     @MainActor
+    /// True if the last run crashed and the report hasn't been shown yet.
+    static var hasPendingReport: Bool {
+        ((try? FileManager.default.attributesOfItem(atPath: self.fileURL.path)[.size] as? NSNumber)?.intValue ?? 0) > 0
+    }
+
     static func presentPendingReportIfNeeded(from viewController: UIViewController)
     {
         guard let report = try? String(contentsOf: self.fileURL, encoding: .utf8), !report.isEmpty else { return }

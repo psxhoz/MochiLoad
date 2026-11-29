@@ -30,7 +30,7 @@ final class MochiRefreshLiveActivity: NSObject
     /// Starts following `progress`. Returns nil if Live Activities are off or unavailable.
     static func start(appNames: [String], progress: Progress) -> MochiRefreshLiveActivity?
     {
-        guard self.isEnabled, !appNames.isEmpty else { return nil }
+        guard self.isEnabled, !appNames.isEmpty, !MochiSafeMode.isActive else { return nil }
 
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *), ActivityAuthorizationInfo().areActivitiesEnabled else { return nil }

@@ -108,6 +108,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // register crash handler
         setupCrashHandler()
         MochiCrashReporter.install() // MochiLoad: show the crash reason on next launch
+        MochiSafeMode.launchStarted() // MochiLoad: safe mode after repeated crashes, cleanup of leftovers
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { MochiSafeMode.markHealthy() }
         
         UNUserNotificationCenter.current().delegate = self
         

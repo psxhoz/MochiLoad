@@ -88,7 +88,21 @@ final class TabBarController: UITabBarController
         let isFirstAppearance = !_viewDidAppear
         _viewDidAppear = true
         self.mochiMakeSelectedTabTransparent()
-        MochiCrashReporter.presentPendingReportIfNeeded(from: self)
+        if MochiSafeMode.isActive && !MochiSafeMode.didShowNotice
+        {
+            MochiSafeMode.didShowNotice = true
+            let alert = UIAlertController(title: NSLocalizedString("Safe Mode", comment: ""),
+                                          message: NSLocalizedString("MochiLoad closed unexpectedly a few times, so it opened in Safe Mode. Automatic refreshing and updating are paused until it opens normally again. Everything else works.\n\nIf this keeps happening, send the crash details to whoever set MochiLoad up for you.", comment: ""),
+                                          preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default) { _ in
+                MochiCrashReporter.presentPendingReportIfNeeded(from: self)
+            })
+            self.present(alert, animated: true)
+        }
+        else
+        {
+            MochiCrashReporter.presentPendingReportIfNeeded(from: self)
+        }
         
         // MochiLoad: the "app became active" event at launch fires before this screen exists,
         // so run the open-the-app automation once here too.
@@ -274,6 +288,9 @@ extension TabBarController
     {
         guard DatabaseManager.shared.isStarted else { return }
         MochiSelfUpdater.appDidOpen()
+        
+        // Safe mode: nothing automatic until MochiLoad opens normally again.
+        guard !MochiSafeMode.isActive else { return }
         
         if let last = Self.mochiLastAutomation, Date().timeIntervalSince(last) < 5 * 60 { return }
         Self.mochiLastAutomation = Date()
