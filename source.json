@@ -20,12 +20,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.27",
-          "buildVersion": "27",
-          "date": "2026-11-29T04:19:42Z",
-          "localizedDescription": "Crash test: print simulator linker details",
+          "version": "1.0.28",
+          "buildVersion": "28",
+          "date": "2026-11-29T04:32:48Z",
+          "localizedDescription": "Crash test: build the simulator app for arm64 only",
           "downloadURL": "https://github.com/psxhoz/MochiLoad/releases/download/latest-build/MochiLoad.ipa",
-          "size": 39866188,
+          "size": 39866187,
           "minOSVersion": "15.0"
         }
       ],
