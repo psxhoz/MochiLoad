@@ -113,7 +113,7 @@ struct MochiCatMascot: View
             {
                 Image(systemName: "exclamationmark.circle.fill")
                     .font(.system(size: self.size * 0.22, weight: .bold))
-                    .foregroundStyle(.white, MochiColors.warning)
+                    .foregroundStyle(Color.white, MochiColors.warning)
                     .offset(x: self.size * 0.34, y: -self.size * 0.34)
                     .scaleEffect(self.breathe ? 1.1 : 0.9)
             }
@@ -121,7 +121,7 @@ struct MochiCatMascot: View
             {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: self.size * 0.24, weight: .bold))
-                    .foregroundStyle(.white, Color(hex: 0x5EEAD4))
+                    .foregroundStyle(Color.white, Color(hex: 0x5EEAD4))
                     .offset(x: self.size * 0.34, y: -self.size * 0.34)
                     .transition(.scale.combined(with: .opacity))
             }

@@ -224,6 +224,9 @@ struct MochiHomeView: View
                         .mochiAppear(delay: 0.3)
                     MochiLearnCards()
                         .mochiAppear(delay: 0.34)
+
+                    MochiShareCard()
+                        .mochiAppear(delay: 0.4)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 40)
