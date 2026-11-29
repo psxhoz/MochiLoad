@@ -65,6 +65,9 @@ final class TabBarController: UITabBarController
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiOpenSettings(_:)), name: .mochiOpenSettings, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiOpenMyApps(_:)), name: .mochiOpenMyApps, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiUpdateMochiLoad(_:)), name: .mochiUpdateMochiLoad, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiOpenFixIt(_:)), name: .mochiOpenFixIt, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiUpdateAllApps(_:)), name: .mochiUpdateAllApps, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiOpenCertificate(_:)), name: .mochiOpenCertificate, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiAppDidBecomeActive(_:)), name: UIApplication.didBecomeActiveNotification, object: nil)
 
         // MochiLoad: dark look everywhere, with the chosen accent color.
@@ -230,6 +233,29 @@ extension TabBarController: UITabBarControllerDelegate
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController)
     {
         self.mochiMakeSelectedTabTransparent()
+        self.mochiBounceSelectedTab()
+    }
+    
+    /// MochiLoad: a little bounce and a light tap when switching tabs.
+    private func mochiBounceSelectedTab()
+    {
+        MochiHaptics.select()
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        
+        // The tab buttons are private views, so find them by position, left to right.
+        let buttons = self.tabBar.subviews
+            .filter { $0 is UIControl }
+            .sorted { $0.frame.minX < $1.frame.minX }
+        guard self.selectedIndex < buttons.count else { return }
+        let button = buttons[self.selectedIndex]
+        
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+            button.transform = CGAffineTransform(scaleX: 0.86, y: 0.86)
+        } completion: { _ in
+            UIView.animate(withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.45, initialSpringVelocity: 6, options: [.allowUserInteraction]) {
+                button.transform = .identity
+            }
+        }
     }
 }
 
@@ -268,6 +294,43 @@ extension TabBarController
         self.mochiMakeSelectedTabTransparent()
     }
     
+    @objc func mochiUpdateAllApps(_ notification: Notification)
+    {
+        Task { @MainActor in
+            do { try await ensureMinimuxerReady() }
+            catch
+            {
+                ToastView(text: NSLocalizedString("Turn on LocalDevVPN first", comment: ""),
+                          detailText: NSLocalizedString("Then tap Update All again.", comment: "")).show(in: self)
+                return
+            }
+            await MochiAppUpdater.shared.update(MochiAppUpdater.shared.appsWithUpdates(), presentingViewController: self, automatic: false)
+        }
+    }
+    
+    @objc func mochiOpenCertificate(_ notification: Notification)
+    {
+        guard let tabs = self.viewControllers, let home = tabs.first as? UINavigationController else { return }
+        self.presentedViewController?.dismiss(animated: false)
+        self.selectedIndex = Tab.news.rawValue
+        let certificate = UIHostingController(rootView: MochiCertificateView())
+        certificate.title = NSLocalizedString("Your Certificate", comment: "")
+        certificate.view.backgroundColor = .clear
+        home.pushViewController(certificate, animated: true)
+    }
+    
+    @objc func mochiOpenFixIt(_ notification: Notification)
+    {
+        guard let tabs = self.viewControllers, let home = tabs.first as? UINavigationController else { return }
+        self.presentedViewController?.dismiss(animated: false)
+        self.selectedIndex = Tab.news.rawValue
+        if home.topViewController is UIHostingController<MochiFixItView> { return }
+        let fixIt = UIHostingController(rootView: MochiFixItView())
+        fixIt.title = NSLocalizedString("Fix It", comment: "")
+        fixIt.view.backgroundColor = .clear
+        home.pushViewController(fixIt, animated: true)
+    }
+    
     @objc func mochiOpenPairing(_ notification: Notification)
     {
         guard let tabs = self.viewControllers, let home = tabs.first as? UINavigationController else { return }
@@ -292,6 +355,24 @@ extension TabBarController
         // Safe mode: nothing automatic until MochiLoad opens normally again.
         guard !MochiSafeMode.isActive else { return }
         
+        // "Refresh Now" from a notification: refresh right away (when connected).
+        if MochiNotificationActions.consumePendingRefresh()
+        {
+            Task { @MainActor in
+                do { try await ensureMinimuxerReady() }
+                catch
+                {
+                    ToastView(text: NSLocalizedString("Turn on LocalDevVPN to refresh", comment: ""),
+                              detailText: NSLocalizedString("Then tap Refresh All Apps on Home.", comment: "")).show(in: self)
+                    return
+                }
+                Self.mochiLastAutoRefresh = Date()
+                self.mochiMyAppsViewController?.loadViewIfNeeded()
+                self.mochiMyAppsViewController?.mochiStartRefreshAll()
+            }
+            return
+        }
+        
         if let last = Self.mochiLastAutomation, Date().timeIntervalSince(last) < 5 * 60 { return }
         Self.mochiLastAutomation = Date()
         
@@ -299,6 +380,12 @@ extension TabBarController
             if await MochiSelfUpdater.shared.autoUpdateIfNeeded(presentingViewController: self)
             {
                 debugLog("[MochiLoad] Updating MochiLoad automatically.")
+                return
+            }
+            
+            if await MochiAppUpdater.shared.autoUpdateIfNeeded(presentingViewController: self)
+            {
+                debugLog("[MochiLoad] Updated apps automatically.")
                 return
             }
             

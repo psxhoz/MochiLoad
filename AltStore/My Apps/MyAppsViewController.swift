@@ -719,6 +719,8 @@ private extension MyAppsViewController
         let group = AppManager.shared.refresh(installedApps, presentingViewController: self, group: self.isRefreshingAllApps ? self.refreshGroup : nil)
         // MochiLoad: progress on the lock screen / Dynamic Island.
         let liveActivity = MochiRefreshLiveActivity.start(appNames: installedApps.map { $0.name }, progress: group.progress)
+        NotificationCenter.default.post(name: .mochiRefreshStarted, object: group.progress)
+        MochiHaptics.tap()
         group.completionHandler = { (results) in
             DispatchQueue.main.async {
                 let failures = results.compactMapValues { (result) -> Error? in
@@ -731,6 +733,8 @@ private extension MyAppsViewController
                 }
                 
                 liveActivity?.finish(failedCount: failures.count)
+                NotificationCenter.default.post(name: .mochiRefreshFinished, object: nil, userInfo: ["failedCount": failures.count])
+                if failures.isEmpty { MochiHaptics.success() } else { MochiHaptics.warning() }
                 
                 guard !failures.isEmpty else { return }
                 

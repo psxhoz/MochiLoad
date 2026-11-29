@@ -20,6 +20,12 @@ extension Notification.Name
     static let mochiOpenSettings = Notification.Name("mochi.openSettings")
     /// Home asks the tab bar to switch to My Apps (to update MochiLoad).
     static let mochiOpenMyApps = Notification.Name("mochi.openMyApps")
+    /// Updates every app that has a newer version.
+    static let mochiUpdateAllApps = Notification.Name("mochi.updateAllApps")
+    /// Opens "Your Certificate".
+    static let mochiOpenCertificate = Notification.Name("mochi.openCertificate")
+    /// Opens the "Fix It" check-up screen.
+    static let mochiOpenFixIt = Notification.Name("mochi.openFixIt")
     /// Home asks the tab bar to install the new MochiLoad version.
     static let mochiUpdateMochiLoad = Notification.Name("mochi.updateMochiLoad")
 }
@@ -103,6 +109,7 @@ final class MochiHomeViewModel: ObservableObject
             }
 
             MochiSelfUpdater.shared.reloadAvailableVersion()
+            MochiAppUpdater.shared.reload()
 
             let installedApps = InstalledApp.fetchActiveApps(in: context)
             self.apps = installedApps
@@ -159,9 +166,17 @@ struct MochiHomeView: View
 {
     @StateObject private var model = MochiHomeViewModel()
     @ObservedObject private var updater = MochiSelfUpdater.shared
+    @ObservedObject private var appUpdater = MochiAppUpdater.shared
     @Environment(\.scenePhase) private var scenePhase
 
     private let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+
+    // Refresh state for the cat.
+    @State private var isRefreshing = false
+    @State private var refreshProgress: Double = 0
+    @State private var justFinished = false
+    @State private var confettiTrigger = 0
+    @State private var progressObservation: NSKeyValueObservation?
 
     var body: some View {
         ZStack {
@@ -181,22 +196,41 @@ struct MochiHomeView: View
                     }
 
                     self.heroCard
+                        .mochiAppear(delay: 0.05)
+
+                    if !self.appUpdater.pendingNames.isEmpty
+                    {
+                        self.appUpdatesCard
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+
+                    self.fixItButton
+                        .mochiAppear(delay: 0.09)
 
                     Text(NSLocalizedString("Setup", comment: "")).mochiSectionLabel()
+                        .mochiAppear(delay: 0.12)
                     self.setupCard
+                        .mochiAppear(delay: 0.15)
 
                     if !self.model.apps.isEmpty
                     {
                         Text(NSLocalizedString("Your apps", comment: "")).mochiSectionLabel()
+                            .mochiAppear(delay: 0.2)
                         self.appsCard
+                            .mochiAppear(delay: 0.24)
                     }
 
                     Text(NSLocalizedString("Quick answers", comment: "")).mochiSectionLabel()
+                        .mochiAppear(delay: 0.3)
                     MochiLearnCards()
+                        .mochiAppear(delay: 0.34)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 40)
             }
+
+            MochiConfetti(trigger: self.confettiTrigger)
+                .ignoresSafeArea()
         }
         .navigationTitle(NSLocalizedString("Home", comment: ""))
         .environment(\.colorScheme, .dark)
@@ -209,6 +243,39 @@ struct MochiHomeView: View
         .onChange(of: self.scenePhase) { phase in
             if phase == .active { self.model.reload() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .mochiRefreshStarted)) { notification in
+            self.justFinished = false
+            self.refreshProgress = 0
+            withAnimation(.spring()) { self.isRefreshing = true }
+            if let progress = notification.object as? Progress
+            {
+                self.progressObservation = progress.observe(\.fractionCompleted, options: [.new]) { progress, _ in
+                    let fraction = progress.fractionCompleted
+                    DispatchQueue.main.async { self.refreshProgress = fraction }
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .mochiRefreshFinished)) { notification in
+            self.progressObservation?.invalidate()
+            self.progressObservation = nil
+            let failed = (notification.userInfo?["failedCount"] as? Int) ?? 0
+            withAnimation(.spring()) {
+                self.isRefreshing = false
+                self.justFinished = failed == 0
+            }
+            if failed == 0 { self.confettiTrigger += 1 }
+            self.model.reload()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                withAnimation(.easeInOut) { self.justFinished = false }
+            }
+        }
+    }
+
+    private var mascotMood: MochiMascotMood {
+        if self.isRefreshing { return .working }
+        if self.justFinished { return .celebrating }
+        guard let next = self.model.apps.first else { return self.model.isReady ? .sleeping : .awake }
+        return next.secondsLeft < 60 * 60 * 24 * 2 ? .worried : .sleeping
     }
 
     // MARK: - Hero
@@ -219,19 +286,7 @@ struct MochiHomeView: View
 
         return VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .center, spacing: 18) {
-                ZStack {
-                    Circle()
-                        .stroke(Color.white.opacity(0.10), lineWidth: 10)
-                    Circle()
-                        .trim(from: 0, to: next?.fractionLeft ?? (self.model.isReady ? 1 : 0))
-                        .stroke(next?.color ?? Color.accentColor, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .animation(.easeOut(duration: 0.8), value: next?.fractionLeft)
-                    Image(systemName: self.heroSymbol)
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundColor(next?.color ?? Color.accentColor)
-                }
-                .frame(width: 84, height: 84)
+                MochiCatMascot(mood: self.mascotMood, progress: self.refreshProgress, size: 88)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(self.heroTitle)
@@ -248,6 +303,7 @@ struct MochiHomeView: View
             if !self.model.apps.isEmpty
             {
                 SwiftUI.Button {
+                    MochiHaptics.tap()
                     NotificationCenter.default.post(name: .mochiRefreshAllApps, object: nil)
                 } label: {
                     Label(NSLocalizedString("Refresh All Apps", comment: ""), systemImage: "arrow.clockwise")
@@ -273,6 +329,8 @@ struct MochiHomeView: View
     }
 
     private var heroTitle: String {
+        if self.isRefreshing { return NSLocalizedString("Refreshing your apps…", comment: "") }
+        if self.justFinished { return NSLocalizedString("All refreshed!", comment: "") }
         guard let next = self.model.apps.first else {
             return self.model.isReady ? NSLocalizedString("You're all set", comment: "") : NSLocalizedString("Let's get you set up", comment: "")
         }
@@ -282,6 +340,11 @@ struct MochiHomeView: View
     }
 
     private var heroSubtitle: String {
+        if self.isRefreshing
+        {
+            return String(format: NSLocalizedString("%d%% done. Keep LocalDevVPN on.", comment: ""), Int((self.refreshProgress * 100).rounded()))
+        }
+        if self.justFinished { return NSLocalizedString("Good for another 7 days.", comment: "") }
         guard let next = self.model.apps.first else {
             return self.model.isReady
                 ? NSLocalizedString("Install apps from Browse, or open an IPA file.", comment: "")
@@ -363,6 +426,82 @@ struct MochiHomeView: View
     }
 
     // MARK: - Setup
+
+    private var appUpdatesCard: some View
+    {
+        let names = self.appUpdater.pendingNames
+        return HStack(spacing: 14) {
+            Image(systemName: "arrow.down.app.fill")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundColor(Color(hex: 0x5EEAD4))
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(Color(hex: 0x5EEAD4).opacity(0.16)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(names.count == 1
+                     ? NSLocalizedString("1 app update", comment: "")
+                     : String(format: NSLocalizedString("%d app updates", comment: ""), names.count))
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .foregroundColor(MochiColors.text)
+                Text(names.joined(separator: ", "))
+                    .font(.footnote)
+                    .foregroundColor(MochiColors.mutedText)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            if self.appUpdater.isUpdating
+            {
+                ProgressView().tint(.white)
+            }
+            else
+            {
+                SwiftUI.Button {
+                    MochiHaptics.tap()
+                    NotificationCenter.default.post(name: .mochiUpdateAllApps, object: nil)
+                } label: {
+                    Text(NSLocalizedString("Update All", comment: ""))
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(Color(hex: 0x5EEAD4)))
+                        .foregroundColor(MochiColors.ink)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
+        .mochiGlass(cornerRadius: 22)
+    }
+
+    private var fixItButton: some View
+    {
+        SwiftUI.Button {
+            MochiHaptics.tap()
+            NotificationCenter.default.post(name: .mochiOpenFixIt, object: nil)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "stethoscope")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(Color.accentColor)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Color.accentColor.opacity(0.18)))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(NSLocalizedString("Something not working?", comment: ""))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(MochiColors.text)
+                    Text(NSLocalizedString("Tap to check everything and fix it.", comment: ""))
+                        .font(.footnote)
+                        .foregroundColor(MochiColors.mutedText)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(MochiColors.mutedText)
+            }
+            .padding(14)
+            .mochiGlass(cornerRadius: 20)
+        }
+        .buttonStyle(.plain)
+    }
 
     private var setupCard: some View
     {

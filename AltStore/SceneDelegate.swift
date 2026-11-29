@@ -73,6 +73,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate
 
         // MochiLoad: reschedule "expires soon" reminders before the app is suspended.
         Task { await ExpiryReminderScheduler.reschedule() }
+        MochiNightRefresh.schedule()
 
         // Make sure to update AppDelegate.applicationDidEnterBackground() as well.
 

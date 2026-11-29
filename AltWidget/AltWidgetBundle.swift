@@ -25,5 +25,11 @@ struct AltWidgetBundle: WidgetBundle
         
         // MochiLoad: pairing code in the Dynamic Island and on the lock screen.
         MochiPairingActivityWidget()
+        
+        // MochiLoad: "Refresh Apps" button in Control Center (iOS 18+).
+        if #available(iOSApplicationExtension 18.0, *)
+        {
+            MochiRefreshControl()
+        }
     }
 }

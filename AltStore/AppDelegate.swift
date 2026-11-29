@@ -109,9 +109,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         setupCrashHandler()
         MochiCrashReporter.install() // MochiLoad: show the crash reason on next launch
         MochiSafeMode.launchStarted() // MochiLoad: safe mode after repeated crashes, cleanup of leftovers
+        MochiNightRefresh.register()  // MochiLoad: refresh apps overnight while charging
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { MochiSafeMode.markHealthy() }
         
         UNUserNotificationCenter.current().delegate = self
+        MochiNotificationActions.registerCategories()
         
         debugLog("===================================================")
         debugLog("|               App is Starting up                |")
@@ -221,6 +223,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     
     func applicationDidEnterBackground(_ application: UIApplication)
     {
+        MochiNightRefresh.schedule()
         BackgroundServiceManager.ensureBackgroundServicesStarted()
         // Make sure to update SceneDelegate.sceneDidEnterBackground() as well.
         guard let oneMonthAgo = Calendar.current.date(byAdding: .month, value: -1, to: Date()) else { return }
@@ -723,5 +726,45 @@ private extension AppDelegate {
 extension AppDelegate: UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .sound])
+    }
+    
+    // MochiLoad: "Refresh Now" on an "apps expiring" notification (or tapping it) opens MochiLoad and refreshes.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        let category = response.notification.request.content.categoryIdentifier
+        if category == MochiNotificationActions.expiryCategory &&
+            (response.actionIdentifier == MochiNotificationActions.refreshNowAction || response.actionIdentifier == UNNotificationDefaultActionIdentifier)
+        {
+            MochiNotificationActions.requestRefreshAll()
+        }
+        completionHandler()
+    }
+}
+
+enum MochiNotificationActions
+{
+    static let expiryCategory = "mochi.expiry"
+    static let refreshNowAction = "mochi.refreshNow"
+    private static let pendingKey = "mochi.pendingRefreshAll"
+    
+    static func registerCategories()
+    {
+        let refresh = UNNotificationAction(identifier: refreshNowAction, title: NSLocalizedString("Refresh Now", comment: ""), options: [.foreground])
+        let category = UNNotificationCategory(identifier: expiryCategory, actions: [refresh], intentIdentifiers: [], options: [])
+        UNUserNotificationCenter.current().setNotificationCategories([category])
+    }
+    
+    /// Remembers the request; the main screen starts the refresh as soon as it's ready.
+    static func requestRefreshAll()
+    {
+        UserDefaults.standard.set(true, forKey: pendingKey)
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+    
+    /// Returns true once per request.
+    static func consumePendingRefresh() -> Bool
+    {
+        guard UserDefaults.standard.bool(forKey: pendingKey) else { return false }
+        UserDefaults.standard.set(false, forKey: pendingKey)
+        return true
     }
 }

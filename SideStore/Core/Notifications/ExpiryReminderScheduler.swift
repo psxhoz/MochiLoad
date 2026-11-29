@@ -75,6 +75,7 @@ enum ExpiryReminderScheduler
                 content.body = body(for: entry)
                 content.sound = .default
                 content.threadIdentifier = "mochi.expiry"
+                content.categoryIdentifier = MochiNotificationActions.expiryCategory
 
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
                 let request = UNNotificationRequest(identifier: "\(identifierPrefix)\(entry.bundleID).\(Int(lead))",

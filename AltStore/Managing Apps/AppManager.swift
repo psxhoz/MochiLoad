@@ -148,9 +148,14 @@ final class AppManager: ObservableObject, @unchecked Sendable
               let activeAppsLimit = UserDefaults.standard.activeAppsLimit
         else { return nil }
 
+        // MochiLoad: apps signed with a paid certificate don't count toward Apple's 3-app limit.
+        if MochiPaidCertificate.profile(for: installedApp.bundleIdentifier) != nil { return nil }
+        let paidSerial = MochiPaidCertificate.activeSerialNumber
+
         let activeApps = InstalledApp.fetchActiveApps(in: DatabaseManager.shared.viewContext)
             .filter { $0.resignedBundleIdentifier != installedApp.resignedBundleIdentifier }
             .filter { ($0.team?.type ?? .unknown) == .free }
+            .filter { paidSerial == nil || $0.certificateSerialNumber != paidSerial }
             .sorted { ($0.name, $0.refreshedDate) < ($1.name, $1.refreshedDate) }
 
         let activeAppsCount = activeApps.map(\.requiredActiveSlots).reduce(0, +)

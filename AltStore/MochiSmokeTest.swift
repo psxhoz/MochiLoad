@@ -142,6 +142,17 @@ enum MochiSmokeTest
         self.add("home: update MochiLoad") { NotificationCenter.default.post(name: .mochiUpdateMochiLoad, object: nil) }
         self.add("close update") { self.closeEverything(tabs) }
 
+        self.add("home: update all apps (none)") { NotificationCenter.default.post(name: .mochiUpdateAllApps, object: nil) }
+        self.add("close update all") { self.closeEverything(tabs) }
+        self.add("home: open Fix It") { NotificationCenter.default.post(name: .mochiOpenFixIt, object: nil) }
+        self.add("scroll Fix It") { self.scrollEverything(in: tabs.selectedViewController) }
+        self.add("wait for checks") {}
+        self.add("close Fix It") { self.closeEverything(tabs) }
+
+        self.add("open certificate screen") { NotificationCenter.default.post(name: .mochiOpenCertificate, object: nil) }
+        self.add("scroll certificate screen") { self.scrollEverything(in: tabs.selectedViewController) }
+        self.add("close certificate screen") { self.closeEverything(tabs) }
+
         // Every Settings screen
         self.add("open settings") { NotificationCenter.default.post(name: .mochiOpenSettings, object: nil) }
         self.add("settings: queue rows") {

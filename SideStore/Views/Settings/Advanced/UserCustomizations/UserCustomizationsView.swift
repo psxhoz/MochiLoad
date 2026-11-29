@@ -41,6 +41,7 @@ struct UserCustomizationsView: View {
     @AppStorage(MochiAutomation.autoRefreshOnOpenKey) private var mochiAutoRefreshOnOpen: Bool = true
     @AppStorage(MochiRefreshLiveActivity.enabledKey) private var mochiRefreshLiveActivity: Bool = true
     @AppStorage(MochiSelfUpdater.autoUpdateKey) private var mochiAutoUpdate: Bool = true
+    @AppStorage(MochiAppUpdater.autoUpdateKey) private var mochiAutoUpdateApps: Bool = true
     // MochiLoad: "expires soon" reminders (see ExpiryReminderScheduler)
     @State private var expiryRemindersEnabled: Bool = ExpiryReminderScheduler.isEnabled
     @State private var isExportResignedAppEnabled: Bool = UserDefaults.standard.isExportResignedAppEnabled
@@ -861,6 +862,12 @@ struct UserCustomizationsView: View {
                 toggleRow(title: "Update MochiLoad Automatically",
                           subtitle: "When a new MochiLoad version is out, install it when you open the app (LocalDevVPN must be on). MochiLoad closes for a moment and sends a notification when it's ready.",
                           isOn: $mochiAutoUpdate)
+
+                divider
+
+                toggleRow(title: "Update My Apps Automatically",
+                          subtitle: "When an app you installed from a source has a new version, MochiLoad installs it when you open it (LocalDevVPN must be on).",
+                          isOn: $mochiAutoUpdateApps)
 
                 divider
 

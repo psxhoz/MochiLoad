@@ -23,7 +23,10 @@ final class UpdateAppCertificateOperation: BasePipelineOperation<InstallAppOpera
         try await super.executePreconditionCheck(parentProgress: parentProgress)
         
         let targetBundleID = self.context.installedApp?.bundleIdentifier ?? self.context.targetBundleIdentifier
-        let profileToUse = self.context.overrideProvisioningProfile ?? ProfileManager.shared.getAssignedProfile(for: targetBundleID)
+        // MochiLoad: a paid certificate, if added, is used for every app (except MochiLoad itself).
+        let profileToUse = self.context.overrideProvisioningProfile
+            ?? ProfileManager.shared.getAssignedProfile(for: targetBundleID)
+            ?? MochiPaidCertificate.profile(for: targetBundleID)
 
         if let assignedProfile = profileToUse {
             debugLog("[UpdateAppCertificateOperation] Target bundle '\(targetBundleID)' using assigned profile: '\(assignedProfile.name)' (\(assignedProfile.uuid))")
