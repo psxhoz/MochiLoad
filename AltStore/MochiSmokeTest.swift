@@ -157,6 +157,12 @@ enum MochiSmokeTest
 
         // Every Settings screen
         self.add("open settings") { NotificationCenter.default.post(name: .mochiOpenSettings, object: nil) }
+        self.add("scroll simple settings") { self.scrollEverything(in: tabs.selectedViewController) }
+        self.add("settings: sign in sheet") { NotificationCenter.default.post(name: .mochiSignIn, object: nil) }
+        self.add("close sign in") { self.closeEverything(tabs) }
+        self.add("settings: error log") { NotificationCenter.default.post(name: ToastView.openErrorLogNotification, object: nil) }
+        self.add("close error log") { self.closeEverything(tabs) }
+        self.add("open all settings") { NotificationCenter.default.post(name: .mochiOpenAllSettings, object: nil) }
         self.add("settings: queue rows") {
             guard let settings = self.settingsViewController(in: tabs) else {
                 self.log("settings screen not found")
@@ -242,7 +248,15 @@ enum MochiSmokeTest
         }
         if let navigationController = tabs.selectedViewController as? UINavigationController
         {
-            navigationController.popToRootViewController(animated: false)
+            // Stay on the full settings screen if it's open, so its rows can be tested one by one.
+            if let settings = navigationController.viewControllers.first(where: { $0 is SettingsViewController })
+            {
+                navigationController.popToViewController(settings, animated: false)
+            }
+            else
+            {
+                navigationController.popToRootViewController(animated: false)
+            }
         }
     }
 
@@ -250,7 +264,7 @@ enum MochiSmokeTest
     {
         for case let navigationController as UINavigationController in tabs.viewControllers ?? []
         {
-            if let settings = navigationController.viewControllers.first as? SettingsViewController
+            if let settings = navigationController.viewControllers.first(where: { $0 is SettingsViewController }) as? SettingsViewController
             {
                 return settings
             }

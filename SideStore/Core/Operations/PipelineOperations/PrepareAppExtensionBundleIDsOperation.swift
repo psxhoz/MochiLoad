@@ -23,7 +23,7 @@ final class PrepareAppExtensionBundleIDsOperation: BasePipelineOperation<Install
                 var appexBundleIds: [String: String] = [:]
                 for appex in appBundle.appExtensions {
                     appexBundleIds[appex.bundleIdentifier] = appex.bundleIdentifier
-                        .replacingOccurrences(of: appBundle.bundleIdentifier, with: profile.bundleIdentifier)
+                        .replacingOccurrences(of: appBundle.bundleIdentifier, with: ResignAppOperation.mochiBundleID(for: profile, requested: self.context.bundleIdentifier))
                 }
                 self.context.appexBundleIds = appexBundleIds
             }

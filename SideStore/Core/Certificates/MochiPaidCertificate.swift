@@ -99,19 +99,29 @@ enum MochiPaidCertificate
     }
 
     /// The profile to sign `bundleIdentifier` with, or nil to use the Apple ID as usual.
-    /// MochiLoad itself stays on the Apple ID, so its own updates keep working the usual way.
+    /// Like Feather, every app keeps its own bundle ID; only the signature comes from the certificate.
+    /// MochiLoad itself normally stays on the Apple ID, unless the running MochiLoad was installed
+    /// with this very certificate (e.g. by Feather): iPhone only accepts updates from the same signer.
     static func profile(for bundleIdentifier: String) -> ALTProvisioningProfile?
     {
-        guard !bundleIdentifier.isAltStoreAppID, let profile = self.activeProfile else { return nil }
-        return self.profile(profile, allows: bundleIdentifier) ? profile : nil
+        if bundleIdentifier.isAltStoreAppID
+        {
+            guard let profile = self.savedProfile,
+                  profile.expirationDate > Date(),
+                  let running = MochiRunningSignature.current,
+                  profile.teamIdentifier == running.teamID,
+                  ProfileManager.shared.getMatchingCertificate(for: profile) != nil
+            else { return nil }
+            return profile
+        }
+        return self.activeProfile
     }
 
-    private static func profile(_ profile: ALTProvisioningProfile, allows bundleIdentifier: String) -> Bool
+    /// True if `profile` is the saved paid certificate's profile.
+    static func isPaidProfile(_ profile: ALTProvisioningProfile) -> Bool
     {
-        let pattern = profile.bundleIdentifier
-        if pattern == "*" { return true }
-        if pattern.hasSuffix("*") { return bundleIdentifier.hasPrefix(String(pattern.dropLast())) }
-        return pattern == bundleIdentifier
+        guard let uuidString = UserDefaults.standard.string(forKey: profileKey) else { return false }
+        return profile.uuid.uuidString == uuidString
     }
 
     // MARK: - Adding

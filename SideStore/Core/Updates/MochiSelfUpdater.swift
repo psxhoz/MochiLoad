@@ -138,6 +138,15 @@ final class MochiSelfUpdater: ObservableObject
 
         let version = installedApp.storeApp?.latestSupportedVersion?.version ?? ""
 
+        // iPhone only lets the same signer update an app. If this MochiLoad came from someone else's
+        // certificate (e.g. installed with Feather) and MochiLoad doesn't have it, explain instead of failing.
+        let appleIDTeam = DatabaseManager.shared.activeTeam(in: DatabaseManager.shared.viewContext)?.identifier
+        if case .blocked(let teamName) = MochiRunningSignature.selfUpdatePlan(appleIDTeamID: appleIDTeam)
+        {
+            if !automatic { Self.explainBlockedUpdate(teamName: teamName, on: presentingViewController) }
+            return false
+        }
+
         if !automatic
         {
             // A manual tap: make sure we can reach the iPhone first, with a clear message if not.
@@ -217,6 +226,20 @@ final class MochiSelfUpdater: ObservableObject
         }
 
         self.reloadAvailableVersion()
+    }
+
+    static func explainBlockedUpdate(teamName: String, on viewController: UIViewController)
+    {
+        let who = teamName.isEmpty ? NSLocalizedString("another certificate", comment: "") : String(format: NSLocalizedString("the certificate \"%@\"", comment: ""), teamName)
+        let alert = UIAlertController(
+            title: NSLocalizedString("Update MochiLoad Another Way", comment: ""),
+            message: String(format: NSLocalizedString("This MochiLoad was installed with %@ (probably by Feather). iPhone only lets that same certificate update it.\n\nEasiest fix: add that certificate in MochiLoad (the zip you got with it). Then MochiLoad updates itself with it every time.\n\nOr install the new MochiLoad once with Feather or Sideloadly.", comment: ""), who),
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Add Certificate", comment: ""), style: .default) { _ in
+            NotificationCenter.default.post(name: .mochiOpenCertificate, object: nil)
+        })
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Not Now", comment: ""), style: .cancel))
+        viewController.present(alert, animated: true)
     }
 
     private static func scheduleReopenNotification(version: String)

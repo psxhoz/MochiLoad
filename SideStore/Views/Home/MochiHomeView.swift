@@ -243,6 +243,7 @@ struct MochiHomeView: View
             Task { await self.updater.checkForUpdate() }
         }
         .onReceive(self.timer) { _ in self.model.reload() }
+        .onReceive(NotificationCenter.default.publisher(for: .mochiAccountChanged)) { _ in self.model.reload() }
         .onChange(of: self.scenePhase) { phase in
             if phase == .active { self.model.reload() }
         }
@@ -515,7 +516,7 @@ struct MochiHomeView: View
                               ?? NSLocalizedString("Sign in so MochiLoad can sign your apps.", comment: ""),
                           isDone: self.model.accountName != nil,
                           actionTitle: NSLocalizedString("Sign In", comment: "")) {
-                NotificationCenter.default.post(name: .mochiOpenSettings, object: nil)
+                NotificationCenter.default.post(name: .mochiSignIn, object: nil)
             }
 
             Divider().background(Color.white.opacity(0.08)).padding(.leading, 56)

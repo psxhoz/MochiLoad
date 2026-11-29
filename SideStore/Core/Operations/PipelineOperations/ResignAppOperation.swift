@@ -54,12 +54,24 @@ final class ResignAppOperation: BasePipelineOperation<InstallAppOperationContext
     }
 
     
+    /// MochiLoad: wildcard profiles (and paid certificates, Feather-style) keep the app's own bundle ID.
+    /// Otherwise a "*" or someone else's explicit ID would replace it.
+    static func mochiBundleID(for profile: ALTProvisioningProfile, requested: String) -> String
+    {
+        let pattern = profile.bundleIdentifier
+        if pattern.contains("*") || MochiPaidCertificate.isPaidProfile(profile)
+        {
+            return requested
+        }
+        return pattern
+    }
+
     private func prepareAppBundle(for targetAppBundle: ALTApplication, profiles: [String: ALTProvisioningProfile], appexBundleIds: [String: String]) async throws -> URL {
 
         let bundleIdentifier = context.targetBundleIdentifier
         let finalBundleIdentifier: String
         if let profile = context.useMainProfile ? profiles.values.first : profiles[bundleIdentifier] {
-            finalBundleIdentifier = profile.bundleIdentifier
+            finalBundleIdentifier = Self.mochiBundleID(for: profile, requested: bundleIdentifier)
         } else {
             finalBundleIdentifier = bundleIdentifier
         }
@@ -129,7 +141,7 @@ final class ResignAppOperation: BasePipelineOperation<InstallAppOperationContext
         }
         var infoDictionary = parser.rawDictionary as [String: Any]
         
-        let newBundleID = appexBundleIds[identifier] ?? profile.bundleIdentifier
+        let newBundleID = appexBundleIds[identifier] ?? Self.mochiBundleID(for: profile, requested: identifier)
         infoDictionary[kCFBundleIdentifierKey as String] = newBundleID
 
         // Fix-up BGTaskScheduler identifiers so they stay under the new bundle ID.
@@ -170,7 +182,7 @@ final class ResignAppOperation: BasePipelineOperation<InstallAppOperationContext
         let installedAppUTI = ["UTTypeConformsTo": [],
                                "UTTypeDescription": "AltStore Installed App",
                                "UTTypeIconFiles": [],
-                               "UTTypeIdentifier": InstalledApp.installedAppUTI(forBundleIdentifier: profile.bundleIdentifier),
+                               "UTTypeIdentifier": InstalledApp.installedAppUTI(forBundleIdentifier: newBundleID),
                                "UTTypeTagSpecification": [:]] as [String : Any]
         
         var exportedUTIs = infoDictionary[Bundle.Info.exportedUTIs] as? [[String: Any]] ?? []

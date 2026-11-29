@@ -388,13 +388,21 @@ private extension SignInOperation {
         }
         
         let selectedTeam: ALTTeam
+        let lastTeamID = UserDefaults.standard.string(forKey: "mochi.lastTeamID")
         if teams.count == 1 {
             selectedTeam = teams[0]
+        } else if let lastTeamID, let previous = teams.first(where: { $0.identifier == lastTeamID }) {
+            // MochiLoad: same team as last time, no question.
+            selectedTeam = previous
+        } else if let personal = teams.first(where: { $0.type == .free }) {
+            // MochiLoad: the free personal team is what MochiLoad is built around.
+            selectedTeam = personal
         } else {
             self.debugLog("[SignInOperation] Multiple teams found (\(teams.count)). Prompting user for team selection...")
             selectedTeam = try await self.signInHandler.resolveTeam(teams)
         }
         
+        UserDefaults.standard.set(selectedTeam.identifier, forKey: "mochi.lastTeamID")
         self.debugLog("[SignInOperation] fetchTeam completed successfully ('\(selectedTeam.name)').")
         return selectedTeam
     }

@@ -176,6 +176,15 @@ final class MochiFixItModel: ObservableObject
                                      status: .good, fix: .certificate, fixTitle: NSLocalizedString("Add", comment: "")))
         }
 
+        // MochiLoad's own updates
+        if let context, let running = MochiRunningSignature.current,
+           case .blocked = MochiRunningSignature.selfUpdatePlan(appleIDTeamID: DatabaseManager.shared.activeTeam(in: context)?.identifier)
+        {
+            checks.append(MochiCheck(id: "selfupdate", title: NSLocalizedString("MochiLoad can't update itself yet", comment: ""),
+                                     detail: String(format: NSLocalizedString("It was installed with another certificate (%@). Add that certificate here and updates work again.", comment: ""), running.teamName),
+                                     status: .problem, fix: .certificate, fixTitle: NSLocalizedString("Add", comment: "")))
+        }
+
         // 7. Notifications
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         if settings.authorizationStatus == .denied

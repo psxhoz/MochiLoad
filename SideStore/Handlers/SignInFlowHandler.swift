@@ -446,6 +446,22 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
     
     @MainActor
     func resolveRevocation(certificates: [ALTX509Certificate], teamType: ALTTeamType) async throws -> RevokeDecision {
+        // MochiLoad: on a free Apple ID, replace an old certificate that MochiLoad (or SideStore/AltStore)
+        // made by itself. Those only sign apps this app manages, which get re-signed right after.
+        // Only ask when every certificate came from some other tool.
+        if teamType == .free
+        {
+            let ours = certificates.filter {
+                let name = $0.machineName ?? ""
+                return name.hasPrefix("MochiLoad") || name.hasPrefix("SideStore") || name.hasPrefix("AltStore")
+            }
+            if let pick = ours.first
+            {
+                debugLog("[SignInFlowHandler] Automatically replacing old certificate '\(pick.machineName ?? pick.name)'.")
+                return .revokeSelected([pick])
+            }
+        }
+
         guard self.isPresenterAvailable else {
             throw OperationError.invalidParameters("SignInFlowHandler: Cannot resolve certificate revocation because presenting view controller is unavailable")
         }

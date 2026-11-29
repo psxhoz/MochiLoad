@@ -32,6 +32,9 @@ final class TabBarController: UITabBarController
     // MochiLoad: moving aurora background shown behind every tab
     private var mochiBackgroundHost: UIHostingController<MochiAuroraBackground>?
     
+    // MochiLoad: the full (expert) settings screen, opened from the simple Settings.
+    private var mochiFullSettingsViewController: UIViewController?
+    
     required init?(coder aDecoder: NSCoder)
     {
         super.init(coder: aDecoder)
@@ -60,6 +63,19 @@ final class TabBarController: UITabBarController
             self.setViewControllers(tabs, animated: false)
         }
         
+        // MochiLoad: simple Settings first; the full (expert) settings are pushed from it.
+        if let settingsNavigation = self.viewControllers?[Tab.settings.rawValue] as? UINavigationController,
+           let fullSettings = settingsNavigation.viewControllers.first
+        {
+            self.mochiFullSettingsViewController = fullSettings
+            let simple = UIHostingController(rootView: MochiSettingsView())
+            simple.title = NSLocalizedString("Settings", comment: "")
+            simple.view.backgroundColor = .clear
+            settingsNavigation.setViewControllers([simple], animated: false)
+        }
+        
+        self.mochiApplyTabIcons()
+        
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiRefreshAllApps(_:)), name: .mochiRefreshAllApps, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiOpenPairing(_:)), name: .mochiOpenPairing, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiOpenSettings(_:)), name: .mochiOpenSettings, object: nil)
@@ -68,6 +84,8 @@ final class TabBarController: UITabBarController
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiOpenFixIt(_:)), name: .mochiOpenFixIt, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiUpdateAllApps(_:)), name: .mochiUpdateAllApps, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiOpenCertificate(_:)), name: .mochiOpenCertificate, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiSignIn(_:)), name: .mochiSignIn, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiOpenAllSettings(_:)), name: .mochiOpenAllSettings, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.mochiAppDidBecomeActive(_:)), name: UIApplication.didBecomeActiveNotification, object: nil)
 
         // MochiLoad: dark look everywhere, with the chosen accent color.
@@ -224,7 +242,18 @@ private extension TabBarController
 
     @objc func openErrorLog(_ notification: Notification)
     {
+        self.presentedViewController?.dismiss(animated: false)
         self.selectedIndex = Tab.settings.rawValue
+        guard let settingsNavigation = self.viewControllers?[Tab.settings.rawValue] as? UINavigationController,
+              let fullSettings = self.mochiFullSettingsViewController else { return }
+        
+        // Error Log lives under the full settings: open those, then the log.
+        settingsNavigation.popToRootViewController(animated: false)
+        settingsNavigation.pushViewController(fullSettings, animated: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard settingsNavigation.topViewController === fullSettings else { return }
+            fullSettings.performSegue(withIdentifier: "showErrorLog", sender: nil)
+        }
     }
 }
 
@@ -290,8 +319,62 @@ extension TabBarController
     
     @objc func mochiOpenSettings(_ notification: Notification)
     {
+        self.presentedViewController?.dismiss(animated: false)
         self.selectedIndex = Tab.settings.rawValue
+        (self.selectedViewController as? UINavigationController)?.popToRootViewController(animated: false)
         self.mochiMakeSelectedTabTransparent()
+    }
+    
+    @objc func mochiSignIn(_ notification: Notification)
+    {
+        Task { @MainActor in
+            do
+            {
+                _ = try await AuthManager.shared.signIn(presentingViewController: self)
+                MochiHaptics.success()
+            }
+            catch is CancellationError {}
+            catch
+            {
+                ToastView(error: error).show(in: self)
+            }
+            NotificationCenter.default.post(name: .mochiAccountChanged, object: nil)
+        }
+    }
+    
+    @objc func mochiOpenAllSettings(_ notification: Notification)
+    {
+        guard let settingsNavigation = self.viewControllers?[Tab.settings.rawValue] as? UINavigationController,
+              let fullSettings = self.mochiFullSettingsViewController else { return }
+        self.selectedIndex = Tab.settings.rawValue
+        if settingsNavigation.viewControllers.contains(fullSettings)
+        {
+            settingsNavigation.popToViewController(fullSettings, animated: true)
+        }
+        else
+        {
+            settingsNavigation.pushViewController(fullSettings, animated: true)
+        }
+    }
+    
+    /// MochiLoad's own tab icons (nothing from SideStore).
+    private func mochiApplyTabIcons()
+    {
+        let icons: [Tab: (String, String)] = [
+            .news: ("pawprint", "pawprint.fill"),
+            .sources: ("tray.2", "tray.2.fill"),
+            .browse: ("sparkle.magnifyingglass", "sparkle.magnifyingglass"),
+            .myApps: ("square.grid.2x2", "square.grid.2x2.fill"),
+            .settings: ("slider.horizontal.3", "slider.horizontal.3"),
+        ]
+        let configuration = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+        for (tab, names) in icons
+        {
+            guard let controllers = self.viewControllers, tab.rawValue < controllers.count else { continue }
+            let controller = controllers[tab.rawValue]
+            controller.tabBarItem.image = (UIImage(systemName: names.0) ?? UIImage(systemName: "circle"))?.withConfiguration(configuration)
+            controller.tabBarItem.selectedImage = (UIImage(systemName: names.1) ?? UIImage(systemName: "circle.fill"))?.withConfiguration(configuration)
+        }
     }
     
     @objc func mochiUpdateAllApps(_ notification: Notification)

@@ -130,8 +130,16 @@ class ToastView: UIControl
         let error = error as NSError
         let mode = mode == .fullError ? ErrorProcessing.InfoMode.fullError : ErrorProcessing.InfoMode.localizedDescription
 
-        let text = error.localizedTitle ?? NSLocalizedString("Operation Failed", comment: "")
-        let detailText = ErrorProcessing(mode).getDescription(error: error)
+        var text = error.localizedTitle ?? NSLocalizedString("Operation Failed", comment: "")
+        var detailText = ErrorProcessing(mode).getDescription(error: error)
+
+        // MochiLoad: plain English for known problems (the full error stays in the Error Log).
+        if mode == .localizedDescription,
+           let friendly = MochiFriendlyErrors.explain("\(detailText) \(error.domain) \(String(describing: error))")
+        {
+            text = friendly.title
+            detailText = friendly.detail
+        }
 
         self.init(text: text, detailText: detailText)
     }

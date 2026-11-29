@@ -47,11 +47,11 @@ final class CacheResignedMetadataOperation: BasePipelineOperation<InstallAppOper
         let profilesDirectory = app.directoryURL.appendingPathComponent("ProvisioningProfiles")
         try FileManager.default.createDirectory(at: profilesDirectory, withIntermediateDirectories: true, attributes: nil)
         
-        let validProfileIDs = Set(profiles.values.map { $0.bundleIdentifier })
+        let validProfileIDs = Set(profiles.map { ResignAppOperation.mochiBundleID(for: $0.value, requested: $0.key) })
         cleanupStaleFiles(in: profilesDirectory, matchingExtension: "mobileprovision", validIDs: validProfileIDs, description: "profile")
         
-        for (_, profile) in profiles {
-            let targetID = profile.bundleIdentifier
+        for (key, profile) in profiles {
+            let targetID = ResignAppOperation.mochiBundleID(for: profile, requested: key)
             let fileURL = profilesDirectory.appendingPathComponent("\(targetID).mobileprovision")
             try profile.data.write(to: fileURL, options: .atomic)
             debugLog("[CacheResignedMetadataOperation] Cached provisioning profile for \(targetID) to \(fileURL.path)")
@@ -83,11 +83,11 @@ final class CacheResignedMetadataOperation: BasePipelineOperation<InstallAppOper
         let entitlementsDirectory = app.directoryURL.appendingPathComponent("Entitlements")
         try FileManager.default.createDirectory(at: entitlementsDirectory, withIntermediateDirectories: true, attributes: nil)
         
-        let validEntitlementIDs = Set(profiles.values.map { $0.bundleIdentifier })
+        let validEntitlementIDs = Set(profiles.map { ResignAppOperation.mochiBundleID(for: $0.value, requested: $0.key) })
         cleanupStaleFiles(in: entitlementsDirectory, matchingExtension: "plist", validIDs: validEntitlementIDs, description: "Entitlements")
         
-        for (_, profile) in profiles {
-            let resignedID = profile.bundleIdentifier
+        for (key, profile) in profiles {
+            let resignedID = ResignAppOperation.mochiBundleID(for: profile, requested: key)
             let fileURL = entitlementsDirectory.appendingPathComponent("\(resignedID).plist")
             let entitlements = self.context.customEntitlementsByBundleID[resignedID] ?? profile.entitlements
             
