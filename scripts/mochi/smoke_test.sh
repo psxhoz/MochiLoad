@@ -29,8 +29,11 @@ if ! xcodebuild build \
     PROVISIONING_PROFILE_SPECIFIER="" \
     ONLY_ACTIVE_ARCH=YES \
     > "$OUT/sim-build.log" 2>&1; then
+  echo "=== Simulator build errors ==="
   grep -E "error:" "$OUT/sim-build.log" | sort -u | head -40
-  tail -n 30 "$OUT/sim-build.log"
+  echo "=== Linker details ==="
+  grep -E -B2 -A25 "Undefined symbols|ld: (warning: )?building for|ld: framework|ld: library|ld: symbol|ld: warning: ignoring file|could not find or use auto-linked" "$OUT/sim-build.log" | cut -c1-400 | head -120
+  tail -n 30 "$OUT/sim-build.log" | cut -c1-400
   warn "Simulator build failed, so the crash test was skipped (the phone build is separate)."
   exit 0
 fi
