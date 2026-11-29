@@ -47,16 +47,16 @@ echo "App: $APP ($BUNDLE_ID)"
 
 echo "=== Starting a simulator ==="
 # A fresh iPhone on the newest iOS runtime, so nothing from earlier runs gets in the way.
-RUNTIME=$(xcrun simctl list runtimes available -j | python3 -c '
+read -r RUNTIME DEVTYPE < <(xcrun simctl list runtimes available -j | python3 -c '
 import json, sys
 rts = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")]
-rts.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
-print(rts[-1]["identifier"] if rts else "")
-')
-DEVTYPE=$(xcrun simctl list devicetypes -j | python3 -c '
-import json, sys
-types = [t for t in json.load(sys.stdin)["devicetypes"] if t["name"].startswith("iPhone") and "Pro" in t["name"] and "Max" not in t["name"]]
-print(types[-1]["identifier"] if types else "")
+rts.sort(key=lambda r: [int(x) for x in r["version"].split(".") if x.isdigit()])
+for rt in reversed(rts):
+    phones = [d for d in rt.get("supportedDeviceTypes", []) if d.get("productFamily") == "iPhone" or d["name"].startswith("iPhone")]
+    if phones:
+        pick = next((d for d in reversed(phones) if "Pro" in d["name"] and "Max" not in d["name"]), phones[-1])
+        print(rt["identifier"], pick["identifier"])
+        break
 ')
 echo "Runtime: $RUNTIME  Device: $DEVTYPE"
 [ -n "$RUNTIME" ] && [ -n "$DEVTYPE" ] || { warn "No iOS simulator runtime available; crash test skipped."; exit 0; }
