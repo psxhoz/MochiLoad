@@ -45,13 +45,13 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "4.0",
-          "buildVersion": "21",
-          "date": "2026-11-29T12:00:00Z",
-          "localizedDescription": "MochiChange 4.0: MochiWare look with themes and Mochi photos, turn lanes, updates by itself, trip recap, Plan my day.",
-          "downloadURL": "https://raw.githubusercontent.com/psxhoz/mochichange-releases/main/builds/MochiChange-4.0-build21.ipa",
-          "size": 27246833,
-          "sha256": "dc80ddccb6402fbdf8703541bcea861a6728b4640e9f797e53e3714fdf111933",
+          "version": "4.1",
+          "buildVersion": "23",
+          "date": "2026-11-30T01:55:05Z",
+          "localizedDescription": "MochiChange 4.1: works with MochiLoad - borrow MochiLoad's pairing in Setup, updates come through MochiLoad.",
+          "downloadURL": "https://raw.githubusercontent.com/psxhoz/mochichange-releases/main/builds/MochiChange-4.1-build23.ipa",
+          "size": 27260459,
+          "sha256": "406419bc3d3d2f7cb257db0b85b6b7ccd902218237d993b89db65c6bb71952d3",
           "minOSVersion": "17.4"
         }
       ],
