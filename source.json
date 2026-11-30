@@ -20,12 +20,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.33",
-          "buildVersion": "33",
-          "date": "2026-11-30T01:51:59Z",
-          "localizedDescription": "MochiWare look, Mochi mascot and photos, MochiChange from its releases repo",
+          "version": "1.0.35",
+          "buildVersion": "35",
+          "date": "2026-11-30T04:27:11Z",
+          "localizedDescription": "Sources: use SwiftUI's FetchRequest explicitly (name clash with Fetchable)",
           "downloadURL": "https://github.com/psxhoz/MochiLoad/releases/download/latest-build/MochiLoad.ipa",
-          "size": 40818942,
+          "size": 40954665,
           "minOSVersion": "15.0"
         }
       ],
