@@ -66,10 +66,12 @@ final class MochiSelfUpdater: ObservableObject
         }
         self.lastSourceCheck = Date()
 
+        var fetched = false
         do
         {
             let (_, context) = try await AppManager.shared.fetchSources()
             try await context.performAsync { try context.save() }
+            fetched = true
         }
         catch let error as AppManager.FetchSourcesError
         {
@@ -77,6 +79,7 @@ final class MochiSelfUpdater: ObservableObject
             if let context = error.managedObjectContext
             {
                 try? await context.performAsync { try context.save() }
+                fetched = true
             }
             debugLog("[MochiSelfUpdater] Some sources failed to load: \(error)")
         }
@@ -85,7 +88,11 @@ final class MochiSelfUpdater: ObservableObject
             debugLog("[MochiSelfUpdater] Could not check for updates: \(error)")
         }
 
+        // Sources are fresh now: link installed apps to them and remember when this happened.
+        if fetched { MochiSources.lastRefresh = Date() }
+        await MochiSources.relinkInstalledApps()
         self.reloadAvailableVersion()
+        NotificationCenter.default.post(name: .mochiSourcesRefreshed, object: nil)
     }
 
     // MARK: - Updating

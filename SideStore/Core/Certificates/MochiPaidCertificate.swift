@@ -22,6 +22,7 @@ enum MochiPaidCertificateError: LocalizedError
     case doesNotMatch
     case notForThisDevice
     case unreadableZip
+    case unreadableFiles
 
     var errorDescription: String? {
         switch self
@@ -34,6 +35,7 @@ enum MochiPaidCertificateError: LocalizedError
         case .doesNotMatch: return NSLocalizedString("The certificate and the provisioning profile don't belong together. Make sure both came from the same place.", comment: "")
         case .notForThisDevice: return NSLocalizedString("This certificate wasn't set up for this iPhone. Ask whoever gave it to you to add this iPhone.", comment: "")
         case .unreadableZip: return NSLocalizedString("MochiLoad couldn't open that zip file.", comment: "")
+        case .unreadableFiles: return NSLocalizedString("MochiLoad couldn't read those files. If they're in iCloud Drive, open the folder in Files once so they download, then try again.", comment: "")
         }
     }
 }
@@ -189,36 +191,98 @@ enum MochiPaidCertificate
         return try self.add(folderURL: folder, typedPassword: typedPassword, deviceUDID: deviceUDID)
     }
 
-    /// Finds the files in a folder (searching subfolders) and adds them.
+    /// Finds the files in a folder (searching subfolders) and adds them. Zips inside the folder are
+    /// opened too. When there are several certificates or profiles (e.g. development + distribution),
+    /// every pair is tried and the first one that fits this iPhone wins.
     @discardableResult
     static func add(folderURL: URL, typedPassword: String?, deviceUDID: String?) throws -> Summary
     {
-        var p12URL: URL?
-        var profileURL: URL?
+        var p12URLs: [URL] = []
+        var profileURLs: [URL] = []
         var passwords: [String] = []
-        if let typedPassword, !typedPassword.isEmpty { passwords.append(typedPassword) }
-
-        let enumerator = FileManager.default.enumerator(at: folderURL, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
-        while let url = enumerator?.nextObject() as? URL
+        if let typedPassword
         {
-            if url.path.contains("__MACOSX") { continue }
-            switch url.pathExtension.lowercased()
+            let trimmed = typedPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !typedPassword.isEmpty { passwords.append(typedPassword) }
+            if !trimmed.isEmpty && trimmed != typedPassword { passwords.append(trimmed) }
+        }
+
+        var extracted: [URL] = []
+        defer { extracted.forEach { try? FileManager.default.removeItem(at: $0) } }
+
+        var folders = [folderURL]
+        while let folder = folders.popLast()
+        {
+            let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+            while let url = enumerator?.nextObject() as? URL
             {
-            case "p12", "pfx": if p12URL == nil { p12URL = url }
-            case "mobileprovision": if profileURL == nil { profileURL = url }
-            case "txt", "":
-                if let text = try? String(contentsOf: url, encoding: .utf8), text.count < 4096
+                if url.path.contains("__MACOSX") { continue }
+                if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { continue }
+                switch url.pathExtension.lowercased()
                 {
-                    passwords.append(contentsOf: self.passwordCandidates(in: text))
+                case "p12", "pfx": p12URLs.append(url)
+                case "mobileprovision", "provisionprofile": profileURLs.append(url)
+                case "zip":
+                    let inner = FileManager.default.temporaryDirectory.appendingPathComponent("MochiCertificate-\(UUID().uuidString)", isDirectory: true)
+                    if (try? FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)) != nil,
+                       (try? FileManager.default.unzipArchive(at: url, to: inner)) != nil
+                    {
+                        extracted.append(inner)
+                        folders.append(inner)
+                    }
+                case "txt", "", "text", "rtf", "pass", "password":
+                    if let text = self.readText(url) { passwords.append(contentsOf: self.passwordCandidates(in: text)) }
+                default: break
                 }
-            default: break
             }
         }
 
-        guard let p12URL, let p12Data = try? Data(contentsOf: p12URL) else { throw MochiPaidCertificateError.noP12 }
-        guard let profileURL, let profileData = try? Data(contentsOf: profileURL) else { throw MochiPaidCertificateError.noProfile }
+        guard !p12URLs.isEmpty else { throw MochiPaidCertificateError.noP12 }
+        guard !profileURLs.isEmpty else { throw MochiPaidCertificateError.noProfile }
 
-        return try self.add(p12Data: p12Data, passwords: passwords, profileData: profileData, deviceUDID: deviceUDID)
+        // Distribution first (that's what sellers mean), then the rest.
+        func rank(_ url: URL) -> Int { url.path.lowercased().contains("dist") ? 0 : 1 }
+        p12URLs.sort { rank($0) < rank($1) }
+        profileURLs.sort { rank($0) < rank($1) }
+
+        var firstError: Error?
+        for p12URL in p12URLs
+        {
+            guard let p12Data = try? Data(contentsOf: p12URL) else { continue }
+            // Prefer the profile next to the certificate.
+            let folder = p12URL.deletingLastPathComponent()
+            let ordered = profileURLs.filter { $0.deletingLastPathComponent() == folder } + profileURLs.filter { $0.deletingLastPathComponent() != folder }
+            for profileURL in ordered
+            {
+                guard let profileData = try? Data(contentsOf: profileURL) else { continue }
+                do
+                {
+                    return try self.add(p12Data: p12Data, passwords: passwords, profileData: profileData, deviceUDID: deviceUDID)
+                }
+                catch
+                {
+                    // "Doesn't match" is the least useful thing to report, so anything else wins.
+                    var isMismatch = false
+                    if case .doesNotMatch? = error as? MochiPaidCertificateError { isMismatch = true }
+                    if firstError == nil || !isMismatch { firstError = error }
+                }
+            }
+        }
+        throw firstError ?? MochiPaidCertificateError.noP12
+    }
+
+    /// Reads a small text file in whatever encoding it uses.
+    private static func readText(_ url: URL) -> String?
+    {
+        guard let data = try? Data(contentsOf: url), !data.isEmpty, data.count < 4096 else { return nil }
+        for encoding in [String.Encoding.utf8, .utf16, .isoLatin1]
+        {
+            if let text = String(data: data, encoding: encoding)
+            {
+                return text.replacingOccurrences(of: "\u{FEFF}", with: "")
+            }
+        }
+        return nil
     }
 
     private static func cleanSerial(_ serial: String) -> String

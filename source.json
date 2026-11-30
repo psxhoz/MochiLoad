@@ -1,12 +1,12 @@
 {
-  "name": "MochiLoad Picks",
-  "subtitle": "Apps picked for you",
-  "description": "The default source for MochiLoad. Apps added here show up in Browse for everyone using MochiLoad.",
+  "name": "MochiLoad",
+  "subtitle": "Updates for MochiLoad itself",
+  "description": "MochiLoad keeps itself up to date from here. Apps come from the sources you add, like MochiChange.",
   "iconURL": "https://raw.githubusercontent.com/psxhoz/MochiLoad/main/assets/icon.png",
   "website": "https://github.com/psxhoz/MochiLoad",
   "tintColor": "A78BFA",
   "featuredApps": [
-    "com.psxhoz.mochilocation"
+    "com.psxhoz.MochiLoad"
   ],
   "apps": [
     {
@@ -32,37 +32,6 @@
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
-      }
-    },
-    {
-      "name": "MochiChange",
-      "bundleIdentifier": "com.psxhoz.mochilocation",
-      "developerName": "psxhoz",
-      "subtitle": "Change your iPhone's location from the iPhone itself.",
-      "localizedDescription": "Teleport anywhere, or walk, run, bike and drive along real roads like a real person: real lanes and turn lanes, traffic lights and stop signs, speed limits, traffic, smart parking in real spaces, safe zones, daily routines, Plan my day, a Find My preview and Siri shortcuts. MochiWare look with themes.\n\nNeeds iOS 17.4 or later, Developer Mode and LocalDevVPN. Already set up MochiLoad? MochiChange can borrow its pairing in Setup.",
-      "iconURL": "https://raw.githubusercontent.com/psxhoz/MochiLoad/main/assets/mochichange.png",
-      "tintColor": "9C6BF1",
-      "category": "utilities",
-      "versions": [
-        {
-          "version": "4.1",
-          "buildVersion": "23",
-          "date": "2026-11-30T01:55:05Z",
-          "localizedDescription": "MochiChange 4.1: works with MochiLoad - borrow MochiLoad's pairing in Setup, updates come through MochiLoad.",
-          "downloadURL": "https://raw.githubusercontent.com/psxhoz/mochichange-releases/main/builds/MochiChange-4.1-build23.ipa",
-          "size": 27260459,
-          "sha256": "406419bc3d3d2f7cb257db0b85b6b7ccd902218237d993b89db65c6bb71952d3",
-          "minOSVersion": "17.4"
-        }
-      ],
-      "appPermissions": {
-        "entitlements": [],
-        "privacy": {
-          "NSFaceIDUsageDescription": "MochiChange can lock itself with Face ID.",
-          "NSLocalNetworkUsageDescription": "Mochi Location needs local network access to talk to your iPhone through LocalDevVPN.",
-          "NSLocationAlwaysAndWhenInUseUsageDescription": "Mochi Location uses your location to start trips from where you are and to keep running in the background.",
-          "NSLocationWhenInUseUsageDescription": "Mochi Location uses your location to start trips from where you are and to keep running in the background."
-        }
       }
     }
   ],

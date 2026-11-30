@@ -11,13 +11,19 @@ import SwiftUI
 
 extension TabBarController
 {
+    /// MochiLoad: Home, Sources, My Apps, Settings. (SideStore's Browse tab is gone.)
     private enum Tab: Int, CaseIterable
     {
         case news
         case sources
-        case browse
         case myApps
         case settings
+    }
+
+    /// Positions of the tabs in Main.storyboard (before MochiLoad rearranges them).
+    private enum StoryboardTab: Int
+    {
+        case news, sources, browse, myApps, settings
     }
 }
 
@@ -26,8 +32,6 @@ final class TabBarController: UITabBarController
     private var initialSegue: (identifier: String, sender: Any?)?
     
     private var _viewDidAppear = false
-    
-    private var sourcesViewController: SourcesViewController!
     
     // MochiLoad: moving aurora background shown behind every tab
     private var mochiBackgroundHost: UIHostingController<MochiAuroraBackground>?
@@ -49,17 +53,15 @@ final class TabBarController: UITabBarController
         super.viewDidLoad()
         debugLog("[TabBarController] viewDidLoad()")
         
-        let browseNavigationController = self.viewControllers![Tab.browse.rawValue] as! UINavigationController
-        browseNavigationController.tabBarItem.image = UIImage(systemName: "bag")
-        
-        let sourcesNavigationController = self.viewControllers![Tab.sources.rawValue] as! UINavigationController
-        self.sourcesViewController = sourcesNavigationController.viewControllers.first as? SourcesViewController
-
-        // MochiLoad: swap SideStore's News tab for Home (setup status, expiry, refresh, explainers).
-        // Same position, so the other tab indexes stay the same.
-        if var tabs = self.viewControllers, tabs.count > Tab.news.rawValue
+        // MochiLoad: Home instead of News, the Feather-style Sources instead of SideStore's, and no Browse.
+        if let storyboardTabs = self.viewControllers, storyboardTabs.count > StoryboardTab.settings.rawValue
         {
-            tabs[Tab.news.rawValue] = MochiHomeTab.makeNavigationController()
+            let tabs: [UIViewController] = [
+                MochiHomeTab.makeNavigationController(),
+                MochiSourcesTab.makeNavigationController(),
+                storyboardTabs[StoryboardTab.myApps.rawValue],
+                storyboardTabs[StoryboardTab.settings.rawValue],
+            ]
             self.setViewControllers(tabs, animated: false)
         }
         
@@ -129,6 +131,7 @@ final class TabBarController: UITabBarController
         // so run the open-the-app automation once here too.
         if isFirstAppearance
         {
+            Task { @MainActor in await MochiSources.setUpIfNeeded() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                 self.mochiAppDidBecomeActive(Notification(name: UIApplication.didBecomeActiveNotification))
             }
@@ -165,12 +168,14 @@ extension TabBarController
             return
         }
                 
+        self.selectedIndex = Tab.sources.rawValue
+        MochiSourcesTab.navigationController?.popToRootViewController(animated: false)
+        
         if let notification = (sender as? Notification), let sourceURL = notification.userInfo?[AppDelegate.addSourceDeepLinkURLKey] as? URL
         {
-            self.sourcesViewController?.deepLinkSourceURL = sourceURL
+            MochiSourcesTab.pendingSourceURL = sourceURL
+            NotificationCenter.default.post(name: .mochiSourceDeepLink, object: nil)
         }
-        
-        self.selectedIndex = Tab.sources.rawValue
     }
 }
 
@@ -376,7 +381,6 @@ extension TabBarController
         let icons: [Tab: (String, String)] = [
             .news: ("pawprint", "pawprint.fill"),
             .sources: ("tray.2", "tray.2.fill"),
-            .browse: ("sparkle.magnifyingglass", "sparkle.magnifyingglass"),
             .myApps: ("square.grid.2x2", "square.grid.2x2.fill"),
             .settings: ("slider.horizontal.3", "slider.horizontal.3"),
         ]

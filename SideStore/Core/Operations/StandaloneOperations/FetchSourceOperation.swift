@@ -70,7 +70,13 @@ final class FetchSourceOperation: BaseStandaloneOperation<StandaloneOperationCon
         request.cachePolicy = .reloadIgnoringLocalCacheData     // don't use local caching
         request.timeoutInterval = AppConstants.Sources.fetchTimeout
 
-        let (data, response) = try await self.fetchSourceData(with: request)
+        // MochiLoad: a GitHub repo link is turned into a normal source (its source file or its releases).
+        let (data, response): (Data, URLResponse)
+        if let repo = MochiGitHubSource.repo(from: self.sourceURL) {
+            (data, response) = try await MochiGitHubSource.sourceData(for: repo)
+        } else {
+            (data, response) = try await self.fetchSourceData(with: request)
+        }
         
         let childContext = DatabaseManager.shared.persistentContainer.newBackgroundContext(parent: dbContext)
         childContext.mergePolicy = NSOverwriteMergePolicy

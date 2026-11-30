@@ -151,6 +151,29 @@ enum MochiSmokeTest
         self.add("wait for checks") {}
         self.add("close Fix It") { self.closeEverything(tabs) }
 
+        // Sources (Feather-style)
+        self.add("sources: refresh") {
+            self.select(tabIndex: 1, in: tabs)
+            Task { @MainActor in await MochiSources.refreshAll(force: true) }
+        }
+        self.add("wait for sources") {}
+        self.add("sources: open each source") {
+            let context = DatabaseManager.shared.viewContext
+            let sources = Source.all(in: context)
+            self.log("sources: \(sources.map { $0.name })")
+            if let source = sources.first(where: { !$0.mochiIsBuiltIn }) ?? sources.first
+            {
+                Task { @MainActor in MochiSourcesTab.push(MochiSourceDetailView(source: source), title: source.name) }
+            }
+        }
+        self.add("scroll source") { self.scrollEverything(in: tabs.selectedViewController) }
+        self.add("close source") { self.closeEverything(tabs) }
+        self.add("sources: add source deep link") {
+            NotificationCenter.default.post(name: AppDelegate.addSourceDeepLinkNotification, object: nil,
+                                            userInfo: [AppDelegate.addSourceDeepLinkURLKey: URL(string: "https://github.com/psxhoz/mochichange-releases")!])
+        }
+        self.add("close add source") { self.closeEverything(tabs) }
+
         self.add("open certificate screen") { NotificationCenter.default.post(name: .mochiOpenCertificate, object: nil) }
         self.add("scroll certificate screen") { self.scrollEverything(in: tabs.selectedViewController) }
         self.add("close certificate screen") { self.closeEverything(tabs) }

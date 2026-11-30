@@ -35,6 +35,9 @@ public final class FileImportHandler {
     public func handle(fileURL: URL) -> Bool {
         debugLog("[FileImportHandler] handle(fileURL:) called with URL: \(fileURL)")
 
+        // MochiLoad: certificate zips / .p12 / .mobileprovision go to "Your Certificate".
+        if MochiCertificateInbox.isCertificateFile(fileURL) { return MochiCertificateInbox.receive(fileURL) }
+
         let isSecured = fileURL.startAccessingSecurityScopedResource()
         defer {
             if isSecured {

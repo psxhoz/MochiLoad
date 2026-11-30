@@ -27,7 +27,7 @@ private let learnItems: [LearnItem] = [
     LearnItem(id: "ipa",
               question: NSLocalizedString("What's an IPA?", comment: ""),
               short: NSLocalizedString("The file an iPhone app comes in.", comment: ""),
-              answer: NSLocalizedString("An IPA is a packed-up iPhone app, a bit like a zip file. Get one from a source in Browse, or open one you already have, and MochiLoad installs it.", comment: ""),
+              answer: NSLocalizedString("An IPA is a packed-up iPhone app, a bit like a zip file. Get one from a source in Sources, or tap Import an App there, and MochiLoad installs it.", comment: ""),
               icon: "shippingbox"),
     LearnItem(id: "sideload",
               question: NSLocalizedString("What's sideloading?", comment: ""),

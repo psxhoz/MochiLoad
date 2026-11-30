@@ -9,24 +9,77 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension Notification.Name
+{
+    static let mochiCertificateFileReceived = Notification.Name("mochiCertificateFileReceived")
+}
+
+/// A certificate file opened into MochiLoad from Files or the share sheet, waiting for the
+/// certificate screen to pick it up.
+enum MochiCertificateInbox
+{
+    static var pendingURL: URL?
+
+    static func isCertificateFile(_ url: URL) -> Bool
+    {
+        ["zip", "p12", "pfx", "mobileprovision"].contains(url.pathExtension.lowercased())
+    }
+
+    /// Copies a shared file somewhere MochiLoad owns and opens "Your Certificate" to import it.
+    @discardableResult
+    static func receive(_ url: URL) -> Bool
+    {
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("MochiCertInbox-\(UUID().uuidString)", isDirectory: true)
+        let copy = folder.appendingPathComponent(url.lastPathComponent)
+        do
+        {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: url, to: copy)
+        }
+        catch
+        {
+            debugLog("[MochiCertificateInbox] Couldn't copy \(url.lastPathComponent): \(error)")
+            return false
+        }
+        self.pendingURL = copy
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .mochiOpenCertificate, object: nil)
+            NotificationCenter.default.post(name: .mochiCertificateFileReceived, object: nil)
+        }
+        return true
+    }
+}
+
 struct MochiCertificateView: View
 {
+    private enum PickMode { case files, folder }
+
     @State private var summary = MochiPaidCertificate.summary
     @State private var isEnabled = MochiPaidCertificate.isEnabled
     @State private var showImporter = false
+    @State private var pickMode: PickMode = .files
     @State private var password = ""
     @State private var errorMessage: String?
     @State private var isWorking = false
     @State private var confirmRemove = false
     @State private var confetti = 0
 
+    /// Files and folders can't be picked in the same picker: including .folder turns the whole picker
+    /// into folder-only mode (that's why the zip couldn't be chosen before).
     private var importTypes: [UTType] {
-        var types: [UTType] = [.zip, .folder]
-        for ext in ["p12", "pfx", "mobileprovision", "txt"]
+        switch self.pickMode
         {
-            if let type = UTType(filenameExtension: ext) { types.append(type) }
+        case .folder: return [.folder]
+        case .files:
+            var types: [UTType] = [.zip, .data]
+            for ext in ["p12", "pfx", "mobileprovision"]
+            {
+                if let type = UTType(filenameExtension: ext) { types.append(type) }
+            }
+            return types
         }
-        return types
     }
 
     var body: some View {
@@ -58,9 +111,11 @@ struct MochiCertificateView: View
         }
         .navigationTitle(NSLocalizedString("Your Certificate", comment: ""))
         .environment(\.colorScheme, .dark)
-        .fileImporter(isPresented: self.$showImporter, allowedContentTypes: self.importTypes, allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: self.$showImporter, allowedContentTypes: self.importTypes, allowsMultipleSelection: self.pickMode == .files) { result in
             self.handleImport(result)
         }
+        .onAppear { self.importFromInbox() }
+        .onReceive(NotificationCenter.default.publisher(for: .mochiCertificateFileReceived)) { _ in self.importFromInbox() }
         .alert(NSLocalizedString("Couldn't add the certificate", comment: ""),
                isPresented: Binding(get: { self.errorMessage != nil }, set: { if !$0 { self.errorMessage = nil } })) {
             SwiftUI.Button(NSLocalizedString("OK", comment: ""), role: .cancel) {}
@@ -121,7 +176,7 @@ struct MochiCertificateView: View
 
     private var addCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(NSLocalizedString("Pick the zip you got with your certificate (or the .p12 and .mobileprovision files together). MochiLoad finds the password file by itself.", comment: ""))
+            Text(NSLocalizedString("Pick the zip you got with your certificate, or its folder. MochiLoad finds the .p12, the .mobileprovision and the password file by itself. You can also tap the zip in Files and share it to MochiLoad.", comment: ""))
                 .font(.mochiBody(15))
                 .foregroundColor(MochiColors.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -134,6 +189,7 @@ struct MochiCertificateView: View
 
             SwiftUI.Button {
                 MochiHaptics.tap()
+                self.pickMode = .files
                 self.showImporter = true
             } label: {
                 if self.isWorking
@@ -142,10 +198,20 @@ struct MochiCertificateView: View
                 }
                 else
                 {
-                    Label(NSLocalizedString("Choose Files", comment: ""), systemImage: "doc.badge.plus")
+                    Label(NSLocalizedString("Choose Zip or Files", comment: ""), systemImage: "doc.zipper")
                 }
             }
             .buttonStyle(MochiPrimaryButtonStyle(isEnabled: !self.isWorking))
+            .disabled(self.isWorking)
+
+            SwiftUI.Button {
+                MochiHaptics.tap()
+                self.pickMode = .folder
+                self.showImporter = true
+            } label: {
+                Label(NSLocalizedString("Choose a Folder", comment: ""), systemImage: "folder")
+            }
+            .buttonStyle(MochiSecondaryButtonStyle())
             .disabled(self.isWorking)
         }
         .padding(18)
@@ -220,34 +286,62 @@ struct MochiCertificateView: View
 
     private func handleImport(_ result: Result<[URL], Error>)
     {
-        guard case .success(let urls) = result, !urls.isEmpty else { return }
+        switch result
+        {
+        case .failure(let error):
+            self.errorMessage = error.localizedDescription
+        case .success(let urls):
+            guard !urls.isEmpty else { return }
+            self.importCertificate(from: urls, securityScoped: true)
+        }
+    }
+
+    private func importFromInbox()
+    {
+        guard let url = MochiCertificateInbox.pendingURL, !self.isWorking else { return }
+        MochiCertificateInbox.pendingURL = nil
+        self.importCertificate(from: [url], securityScoped: false)
+    }
+
+    private func importCertificate(from urls: [URL], securityScoped: Bool)
+    {
         self.isWorking = true
         let typedPassword = self.password
 
         Task {
-            // Copy what was picked into one folder (security-scoped files can't be read later).
+            // Copy what was picked into one folder we own (picked files can't be read later).
+            // Reading through NSFileCoordinator makes iCloud Drive download the files first, and a
+            // picked folder comes back as one zip with everything inside it.
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("MochiCertPick-\(UUID().uuidString)", isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: folder) }
 
-            var zipURL: URL?
+            var copied: [URL] = []
             for url in urls
             {
-                let didAccess = url.startAccessingSecurityScopedResource()
+                let didAccess = securityScoped && url.startAccessingSecurityScopedResource()
                 defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-                let destination = folder.appendingPathComponent(url.lastPathComponent)
-                try? FileManager.default.copyItem(at: url, to: destination)
-                if url.pathExtension.lowercased() == "zip" { zipURL = destination }
+
+                let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                var coordinatorError: NSError?
+                NSFileCoordinator().coordinate(readingItemAt: url, options: isFolder ? .forUploading : [], error: &coordinatorError) { readableURL in
+                    var name = url.lastPathComponent
+                    if isFolder { name += ".zip" }
+                    let destination = folder.appendingPathComponent(name)
+                    try? FileManager.default.removeItem(at: destination)
+                    if (try? FileManager.default.copyItem(at: readableURL, to: destination)) != nil { copied.append(destination) }
+                }
             }
 
             let udid = try? await fetchUDID()
 
             do
             {
+                guard !copied.isEmpty else { throw MochiPaidCertificateError.unreadableFiles }
                 let summary: MochiPaidCertificate.Summary
-                if let zipURL, urls.count == 1
+                if copied.count == 1, copied[0].pathExtension.lowercased() == "zip"
                 {
-                    summary = try MochiPaidCertificate.add(zipURL: zipURL, typedPassword: typedPassword, deviceUDID: udid)
+                    summary = try MochiPaidCertificate.add(zipURL: copied[0], typedPassword: typedPassword, deviceUDID: udid)
                 }
                 else
                 {
@@ -259,6 +353,7 @@ struct MochiCertificateView: View
                         self.isEnabled = true
                     }
                     self.isWorking = false
+                    self.password = ""
                     self.confetti += 1
                     MochiHaptics.success()
                 }
@@ -271,6 +366,7 @@ struct MochiCertificateView: View
                     MochiHaptics.warning()
                 }
             }
+            if !securityScoped { urls.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
         }
     }
 }

@@ -343,6 +343,9 @@ private extension AppDelegate
     {
         if url.isFileURL
         {
+            // MochiLoad: a certificate zip / .p12 / .mobileprovision shared to MochiLoad goes to "Your Certificate".
+            if MochiCertificateInbox.isCertificateFile(url) { return MochiCertificateInbox.receive(url) }
+
             guard url.pathExtension.lowercased() == "ipa" else { return false }
 
             // Copy the shared .ipa out of its security-scoped location into a
@@ -522,29 +525,10 @@ private extension AppDelegate
                 let newsItems = try context.fetch(newsItemsFetchRequest)
                 
                 #if !os(tvOS)
-                for update in updates
-                {
-                    guard let storeApp = update.storeApp, let latestSupportedVersion = storeApp.latestSupportedVersion, latestSupportedVersion.isSupported else { continue }
-                    
-                    if let previousUpdate = previousUpdates.first(where: { $0[#keyPath(InstalledApp.bundleIdentifier)] == update.bundleIdentifier })
-                    {
-                        // An update for this app was already available, so check whether the version or build version is different.
-                        guard let previousVersion = previousUpdate[#keyPath(InstalledApp.storeApp.latestSupportedVersion.version)] else { continue }
-                        
-                        // previousUpdate might not contain buildVersion, but if it does then map empty string to nil to match AppVersion.
-                        let previousBuildVersion = previousUpdate[#keyPath(InstalledApp.storeApp.latestSupportedVersion._buildVersion)].map { $0.isEmpty ? nil : "" }
-                        
-                        // Only show notification if previous latestSupportedVersion does not _exactly_ match current latestSupportedVersion.
-                        guard previousVersion != latestSupportedVersion.version || previousBuildVersion != latestSupportedVersion.buildVersion  else { continue }
-                    }
-                    
-                    let content = UNMutableNotificationContent()
-                    content.title = NSLocalizedString("New Update Available", comment: "")
-                    content.body = String(format: NSLocalizedString("%@ %@ is now available for download.", comment: ""), update.name, latestSupportedVersion.localizedVersion)
-                    content.sound = .default
-                    
-                    let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-                    UNUserNotificationCenter.current().add(request)
+                // MochiLoad: one notification per new version, never twice (also links apps to their source first).
+                Task { @MainActor in
+                    await MochiSources.relinkInstalledApps()
+                    MochiSources.notifyAboutUpdates()
                 }
                 
                 for newsItem in newsItems
