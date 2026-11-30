@@ -141,8 +141,8 @@ struct MochiSourcesView: View
 {
     @Environment(\.managedObjectContext) private var viewContext
 
-    @FetchRequest(entity: Source.entity(), sortDescriptors: [NSSortDescriptor(keyPath: \Source.name, ascending: true)])
-    private var sources: FetchedResults<Source>
+    @SwiftUI.FetchRequest(entity: Source.entity(), sortDescriptors: [NSSortDescriptor(keyPath: \Source.name, ascending: true)])
+    private var sources: SwiftUI.FetchedResults<Source>
 
     @ObservedObject private var appUpdater = MochiAppUpdater.shared
 
