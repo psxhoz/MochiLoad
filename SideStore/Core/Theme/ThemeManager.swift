@@ -19,7 +19,8 @@ public struct ThemePreset: Identifiable, Equatable {
     }
     
     public static let presets: [ThemePreset] = [
-        ThemePreset(id: "classic", name: "Mochi Lavender", hex: "#A78BFA"), // MochiLoad default
+        ThemePreset(id: "classic", name: "Mochi Lavender", hex: "#9C6BF1"), // MochiLoad default (MochiWare)
+        ThemePreset(id: "mochiPink", name: "Mochi Pink", hex: "#FF9FD6"),
         ThemePreset(id: "mint", name: "Mint", hex: "#5EEAD4"),
         ThemePreset(id: "rose", name: "Rose", hex: "#F9A8D4"),
         ThemePreset(id: "neonViolet", name: "Neon Violet", hex: "#8B5CF6"),
@@ -38,7 +39,7 @@ public final class ThemeManager: ObservableObject {
     private static let userDefaultsKey = "userCustomThemeHex"
 
     /// MochiLoad: lavender accent unless the person picked something else.
-    public static let mochiDefaultColor: UIColor = UIColor(hex: "#A78BFA") ?? .defaultAltPrimary
+    public static let mochiDefaultColor: UIColor = UIColor(hex: "#9C6BF1") ?? .defaultAltPrimary
 
     @Published public var primaryColor: UIColor {
         didSet {
@@ -54,6 +55,7 @@ public final class ThemeManager: ObservableObject {
 
     private init() {
         if let hex = UserDefaults.standard.string(forKey: Self.userDefaultsKey),
+           hex.uppercased().replacingOccurrences(of: "#", with: "") != "A78BFA", // old MochiLoad default -> new one
            let color = UIColor(hex: hex) {
             self.primaryColor = color
         } else {

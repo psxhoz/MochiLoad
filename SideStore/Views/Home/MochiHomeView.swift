@@ -60,9 +60,9 @@ struct MochiHomeApp: Identifiable
     var color: Color {
         switch self.secondsLeft
         {
-        case ..<(60 * 60 * 24): return Color(hex: 0xF87171)
+        case ..<(60 * 60 * 24): return MochiColors.error
         case ..<(60 * 60 * 24 * 3): return MochiColors.warning
-        default: return Color(hex: 0x5EEAD4)
+        default: return MochiColors.ok
         }
     }
 
@@ -185,7 +185,7 @@ struct MochiHomeView: View
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
                     Text(self.model.greeting)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.mochiBody(15, .medium))
                         .foregroundColor(MochiColors.mutedText)
                         .padding(.top, 4)
 
@@ -225,8 +225,11 @@ struct MochiHomeView: View
                     MochiLearnCards()
                         .mochiAppear(delay: 0.34)
 
+                    MochiPhotoCard()
+                        .mochiAppear(delay: 0.38)
+
                     MochiShareCard()
-                        .mochiAppear(delay: 0.4)
+                        .mochiAppear(delay: 0.42)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 40)
@@ -275,6 +278,22 @@ struct MochiHomeView: View
         }
     }
 
+    /// MochiWare-style status pill above the hero title.
+    private var heroBadge: some View {
+        let mood = self.mascotMood
+        let (text, color): (String, Color) = {
+            switch mood
+            {
+            case .working: return (NSLocalizedString("Refreshing", comment: ""), MochiColors.lavender)
+            case .celebrating: return (NSLocalizedString("Done", comment: ""), MochiColors.ok)
+            case .worried: return (NSLocalizedString("Needs refresh", comment: ""), MochiColors.warning)
+            case .sleeping: return (NSLocalizedString("All good", comment: ""), MochiColors.ok)
+            case .awake: return (NSLocalizedString("Setup", comment: ""), MochiColors.pink)
+            }
+        }()
+        return MochiBadge(text: text, color: color)
+    }
+
     private var mascotMood: MochiMascotMood {
         if self.isRefreshing { return .working }
         if self.justFinished { return .celebrating }
@@ -293,12 +312,13 @@ struct MochiHomeView: View
                 MochiCatMascot(mood: self.mascotMood, progress: self.refreshProgress, size: 88)
 
                 VStack(alignment: .leading, spacing: 4) {
+                    self.heroBadge
                     Text(self.heroTitle)
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .font(.mochiTitle(22, .bold))
                         .foregroundColor(MochiColors.text)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(self.heroSubtitle)
-                        .font(.subheadline)
+                        .font(.mochiBody(15))
                         .foregroundColor(MochiColors.mutedText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -318,7 +338,7 @@ struct MochiHomeView: View
                 if self.model.isConnected != true
                 {
                     Text(NSLocalizedString("Turn on LocalDevVPN first, then come back here.", comment: ""))
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(MochiColors.warning)
                 }
             }
@@ -368,7 +388,7 @@ struct MochiHomeView: View
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
                 Image(systemName: self.updater.isUpdating ? "arrow.down.circle" : "sparkles")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.mochiBody(20, .semibold))
                     .foregroundColor(Color.accentColor)
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(Color.accentColor.opacity(0.18)))
@@ -377,12 +397,12 @@ struct MochiHomeView: View
                     Text(self.updater.isUpdating
                          ? NSLocalizedString("Updating MochiLoad…", comment: "")
                          : NSLocalizedString("MochiLoad update ready", comment: ""))
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .font(.mochiTitle(16, .semibold))
                         .foregroundColor(MochiColors.text)
                     Text(self.updater.isUpdating
                          ? NSLocalizedString("It closes by itself when done. Open it again from the notification.", comment: "")
                          : String(format: NSLocalizedString("Version %@. Your apps and sign-in stay.", comment: ""), version))
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(MochiColors.mutedText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -395,7 +415,7 @@ struct MochiHomeView: View
                         NotificationCenter.default.post(name: .mochiUpdateMochiLoad, object: nil)
                     } label: {
                         Text(NSLocalizedString("Update", comment: ""))
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.mochiBody(14, .semibold))
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
                             .background(Capsule().fill(Color.accentColor))
@@ -420,7 +440,7 @@ struct MochiHomeView: View
             else if self.model.isConnected != true
             {
                 Text(NSLocalizedString("Turn on LocalDevVPN first, then tap Update.", comment: ""))
-                    .font(.footnote)
+                    .font(.mochiBody(13))
                     .foregroundColor(MochiColors.warning)
             }
         }
@@ -436,18 +456,18 @@ struct MochiHomeView: View
         let names = self.appUpdater.pendingNames
         return HStack(spacing: 14) {
             Image(systemName: "arrow.down.app.fill")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundColor(Color(hex: 0x5EEAD4))
+                .font(.mochiBody(20, .semibold))
+                .foregroundColor(MochiColors.ok)
                 .frame(width: 40, height: 40)
-                .background(Circle().fill(Color(hex: 0x5EEAD4).opacity(0.16)))
+                .background(Circle().fill(MochiColors.ok.opacity(0.16)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(names.count == 1
                      ? NSLocalizedString("1 app update", comment: "")
                      : String(format: NSLocalizedString("%d app updates", comment: ""), names.count))
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .font(.mochiTitle(16, .semibold))
                     .foregroundColor(MochiColors.text)
                 Text(names.joined(separator: ", "))
-                    .font(.footnote)
+                    .font(.mochiBody(13))
                     .foregroundColor(MochiColors.mutedText)
                     .lineLimit(2)
             }
@@ -463,10 +483,10 @@ struct MochiHomeView: View
                     NotificationCenter.default.post(name: .mochiUpdateAllApps, object: nil)
                 } label: {
                     Text(NSLocalizedString("Update All", comment: ""))
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.mochiBody(14, .semibold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(Capsule().fill(Color(hex: 0x5EEAD4)))
+                        .background(Capsule().fill(MochiColors.ok))
                         .foregroundColor(MochiColors.ink)
                 }
                 .buttonStyle(.plain)
@@ -484,21 +504,21 @@ struct MochiHomeView: View
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "stethoscope")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.mochiBody(17, .semibold))
                     .foregroundColor(Color.accentColor)
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(Color.accentColor.opacity(0.18)))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(NSLocalizedString("Something not working?", comment: ""))
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.mochiBody(15, .semibold))
                         .foregroundColor(MochiColors.text)
                     Text(NSLocalizedString("Tap to check everything and fix it.", comment: ""))
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(MochiColors.mutedText)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.mochiBody(13, .semibold))
                     .foregroundColor(MochiColors.mutedText)
             }
             .padding(14)
@@ -560,7 +580,7 @@ struct MochiHomeView: View
         HStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(isDone ? Color(hex: 0x5EEAD4).opacity(0.18) : Color.white.opacity(0.08))
+                    .fill(isDone ? MochiColors.ok.opacity(0.18) : Color.white.opacity(0.08))
                 if isChecking
                 {
                     ProgressView().scaleEffect(0.7)
@@ -568,18 +588,18 @@ struct MochiHomeView: View
                 else
                 {
                     Image(systemName: isDone ? "checkmark" : icon)
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(isDone ? Color(hex: 0x5EEAD4) : MochiColors.mutedText)
+                        .font(.mochiBody(15, .bold))
+                        .foregroundColor(isDone ? MochiColors.ok : MochiColors.mutedText)
                 }
             }
             .frame(width: 34, height: 34)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .font(.mochiTitle(16, .semibold))
                     .foregroundColor(MochiColors.text)
                 Text(detail)
-                    .font(.footnote)
+                    .font(.mochiBody(13))
                     .foregroundColor(MochiColors.mutedText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -590,7 +610,7 @@ struct MochiHomeView: View
             {
                 SwiftUI.Button(action: action) {
                     Text(actionTitle)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.mochiBody(14, .semibold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .background(Capsule().fill(Color.accentColor))
@@ -624,7 +644,7 @@ struct MochiHomeView: View
                         else
                         {
                             Text(String(app.name.prefix(1)).uppercased())
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .font(.mochiTitle(18, .bold))
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .background(LinearGradient(colors: [Color.accentColor, app.color.opacity(0.8)],
@@ -637,12 +657,12 @@ struct MochiHomeView: View
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text(app.name)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.mochiBody(15, .semibold))
                                 .foregroundColor(MochiColors.text)
                                 .lineLimit(1)
                             Spacer()
                             Text(app.timeLeftText)
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .font(.mochiTitle(13, .semibold))
                                 .foregroundColor(app.color)
                         }
                         GeometryReader { geometry in

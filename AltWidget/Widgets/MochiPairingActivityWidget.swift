@@ -11,10 +11,10 @@ import WidgetKit
 import ActivityKit
 #endif
 
-private let pairInk = Color(.sRGB, red: 11/255, green: 10/255, blue: 18/255)
-private let pairLavender = Color(.sRGB, red: 167/255, green: 139/255, blue: 250/255)
-private let pairMint = Color(.sRGB, red: 94/255, green: 234/255, blue: 212/255)
-private let pairOrange = Color(.sRGB, red: 253/255, green: 186/255, blue: 116/255)
+private let pairInk = Color(.sRGB, red: 13/255, green: 10/255, blue: 20/255)
+private let pairLavender = Color(.sRGB, red: 156/255, green: 107/255, blue: 241/255)
+private let pairMint = Color(.sRGB, red: 52/255, green: 211/255, blue: 153/255)
+private let pairOrange = Color(.sRGB, red: 245/255, green: 184/255, blue: 74/255)
 
 struct MochiPairingActivityWidget: Widget
 {

@@ -79,7 +79,7 @@ struct OnboardingView: View {
                 HStack {
                     SwiftUI.Button(action: { currentStep -= 1 }) {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.mochiBody(16, .semibold))
                             .foregroundColor(.accentColor)
                             .frame(width: 32, height: 32)
                     }
@@ -117,12 +117,12 @@ private struct WelcomeStep: View {
 
                 VStack(spacing: 10) {
                     Text(NSLocalizedString("Apps the App Store doesn't have.", comment: ""))
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .font(.mochiTitle(30, .bold))
                         .foregroundColor(MochiColors.text)
                         .multilineTextAlignment(.center)
 
                     Text(NSLocalizedString("MochiLoad installs apps from a file or a link, signed with your own Apple ID. After setup, you never need a computer.", comment: ""))
-                        .font(.subheadline)
+                        .font(.mochiBody(15))
                         .foregroundColor(MochiColors.mutedText)
                         .multilineTextAlignment(.center)
                 }
@@ -166,16 +166,16 @@ private struct WelcomeStep: View {
     private func setupRow(_ number: Int, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Text("\(number)")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.mochiBody(13, .semibold))
                 .foregroundColor(.accentColor)
                 .frame(width: 30, height: 30)
                 .overlay(Circle().stroke(Color.accentColor, lineWidth: 1.5))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.mochiBody(15, .semibold))
                     .foregroundColor(MochiColors.text)
                 Text(detail)
-                    .font(.footnote)
+                    .font(.mochiBody(13))
                     .foregroundColor(MochiColors.mutedText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -203,8 +203,8 @@ private struct PairingFileStep: View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 20) {
                 Image(systemName: hasPairingFile ? "checkmark.seal.fill" : "link.circle.fill")
-                    .font(.system(size: 64, weight: .regular))
-                    .foregroundColor(hasPairingFile ? Color(hex: 0x5EEAD4) : .accentColor)
+                    .font(.mochiBody(64, .regular))
+                    .foregroundColor(hasPairingFile ? MochiColors.ok : .accentColor)
                     .padding(.top, 24)
                     .animation(.easeInOut, value: hasPairingFile)
 
@@ -212,12 +212,12 @@ private struct PairingFileStep: View {
                     Text(hasPairingFile
                          ? NSLocalizedString("You're paired!", comment: "")
                          : NSLocalizedString("Connect to this iPhone", comment: ""))
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.mochiTitle(28, .bold))
                         .foregroundColor(MochiColors.text)
                         .multilineTextAlignment(.center)
 
                     Text(NSLocalizedString("MochiLoad needs a one-time \"pairing\" so it can install apps on this iPhone. Think of it as plugging into a computer, without the cable.", comment: ""))
-                        .font(.subheadline)
+                        .font(.mochiBody(15))
                         .foregroundColor(MochiColors.mutedText)
                         .multilineTextAlignment(.center)
                 }
@@ -228,7 +228,7 @@ private struct PairingFileStep: View {
                         automaticPairingCard
                     } else {
                         Text(NSLocalizedString("Automatic pairing needs iOS 27 or later. On this iPhone, use a pairing file made on a computer instead.", comment: ""))
-                            .font(.footnote)
+                            .font(.mochiBody(13))
                             .foregroundColor(MochiColors.mutedText)
                             .multilineTextAlignment(.center)
                             .padding(14)
@@ -244,7 +244,7 @@ private struct PairingFileStep: View {
 
                         SwiftUI.Button(action: { UIApplication.shared.open(AppConstants.URLs.pairingDocumentation) }) {
                             Text(NSLocalizedString("How do I make a pairing file?", comment: ""))
-                                .font(.footnote)
+                                .font(.mochiBody(13))
                                 .foregroundColor(MochiColors.mutedText)
                                 .underline()
                         }
@@ -252,7 +252,7 @@ private struct PairingFileStep: View {
                     #endif
                 } else {
                     Label(NSLocalizedString("Pairing is saved. You won't need to do this again unless you reset your passcode.", comment: ""), systemImage: "checkmark.circle.fill")
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(MochiColors.text)
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -261,7 +261,7 @@ private struct PairingFileStep: View {
 
                 if let message = errorMessage ?? pairing.errorMessage {
                     Text(message)
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(MochiColors.warning)
                         .multilineTextAlignment(.center)
                 }
@@ -276,7 +276,7 @@ private struct PairingFileStep: View {
                     if !hasPairingFile {
                         SwiftUI.Button(action: onNext) {
                             Text(NSLocalizedString("Set Up Later", comment: ""))
-                                .font(.footnote)
+                                .font(.mochiBody(13))
                                 .foregroundColor(MochiColors.mutedText)
                                 .padding(8)
                         }
@@ -330,15 +330,15 @@ private struct PairingFileStep: View {
                 Image(systemName: "sparkles")
                     .foregroundColor(.accentColor)
                 Text(NSLocalizedString("Pair automatically", comment: ""))
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .font(.mochiTitle(17, .semibold))
                     .foregroundColor(MochiColors.text)
                 Spacer()
                 Text(NSLocalizedString("No computer", comment: ""))
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.mochiBody(11, .bold))
                     .foregroundColor(MochiColors.ink)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(Color(hex: 0x5EEAD4)))
+                    .background(Capsule().fill(MochiColors.ok))
             }
 
             VStack(alignment: .leading, spacing: 10) {
@@ -366,14 +366,14 @@ private struct PairingFileStep: View {
                             .foregroundColor(MochiColors.text)
                             .tracking(4)
                         Text(NSLocalizedString("Type this code in Settings. It's also in your notifications.", comment: ""))
-                            .font(.footnote)
+                            .font(.mochiBody(13))
                             .foregroundColor(MochiColors.mutedText)
                             .multilineTextAlignment(.center)
                     } else {
                         HStack(spacing: 8) {
                             ProgressView()
                             Text(NSLocalizedString("Waiting for Settings…", comment: ""))
-                                .font(.footnote)
+                                .font(.mochiBody(13))
                                 .foregroundColor(MochiColors.mutedText)
                         }
                     }
@@ -396,12 +396,12 @@ private struct PairingFileStep: View {
     private func stepRow(_ number: Int, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(number)")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.mochiBody(13, .semibold))
                 .foregroundColor(.accentColor)
                 .frame(width: 26, height: 26)
                 .overlay(Circle().stroke(Color.accentColor, lineWidth: 1.5))
             Text(text)
-                .font(.subheadline)
+                .font(.mochiBody(15))
                 .foregroundColor(MochiColors.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -453,7 +453,7 @@ private struct LocalDevVPNStep: View {
 
                 if isConnected {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 24))
+                        .font(.mochiBody(24))
                         .foregroundColor(.green)
                     #if !os(tvOS)
                         .background(Circle().fill(Color(.systemBackground)))
@@ -468,10 +468,10 @@ private struct LocalDevVPNStep: View {
 
             VStack(spacing: 8) {
                 Text(NSLocalizedString("LocalDevVPN", comment: ""))
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.mochiBody(28, .bold))
 
                 Text(NSLocalizedString("MochiLoad communicates with on-device services over a local loopback VPN. Enable LocalDevVPN before verifying.", comment: ""))
-                    .font(.subheadline)
+                    .font(.mochiBody(15))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
@@ -482,7 +482,7 @@ private struct LocalDevVPNStep: View {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundColor(.green)
                     Text(NSLocalizedString("LocalDevVPN is connected.", comment: ""))
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(.secondary)
                 }
                 .padding(.vertical, 4)
@@ -495,7 +495,7 @@ private struct LocalDevVPNStep: View {
                             Image(systemName: "bolt.horizontal.fill")
                             Text(NSLocalizedString("Verify VPN", comment: ""))
                         }
-                        .font(.headline)
+                        .font(.mochiBody(17))
                         .foregroundColor(.accentColor)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
@@ -510,7 +510,7 @@ private struct LocalDevVPNStep: View {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundColor(.orange)
                             Text(errorMessage)
-                                .font(.footnote)
+                                .font(.mochiBody(13))
                                 .foregroundColor(.secondary)
                         }
                         .multilineTextAlignment(.center)
@@ -523,7 +523,7 @@ private struct LocalDevVPNStep: View {
                                     Image(systemName: "arrow.down.app")
                                     Text(NSLocalizedString("Get LocalDevVPN on App Store", comment: ""))
                                 }
-                                .font(.subheadline.weight(.medium))
+                                .font(.mochiBody(15, .medium))
                                 .foregroundColor(.accentColor)
                             }
                         }
@@ -539,7 +539,7 @@ private struct LocalDevVPNStep: View {
             VStack(spacing: 12) {
                 SwiftUI.Button(action: onNext) {
                     Text(NSLocalizedString("Continue", comment: ""))
-                        .font(.headline)
+                        .font(.mochiBody(17))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
@@ -550,7 +550,7 @@ private struct LocalDevVPNStep: View {
 
                 SwiftUI.Button(action: onNext) {
                     Text(NSLocalizedString("Set Up Later", comment: ""))
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(.secondary)
                 }
             }
@@ -639,10 +639,10 @@ private struct AppleIDStep: View {
 
             VStack(spacing: 8) {
                 Text(NSLocalizedString("Apple ID", comment: ""))
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.mochiBody(28, .bold))
 
                 Text(NSLocalizedString("MochiLoad requires an Apple ID to create development certificates and provisioning profiles for signing apps.", comment: ""))
-                    .font(.subheadline)
+                    .font(.mochiBody(15))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
@@ -653,7 +653,7 @@ private struct AppleIDStep: View {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundColor(.green)
                     Text(AuthManager.shared.currentAppleID ?? NSLocalizedString("Signed in", comment: ""))
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(.secondary)
                 }
                 .padding(.vertical, 8)
@@ -689,7 +689,7 @@ private struct AppleIDStep: View {
                         }
                         Text(NSLocalizedString("Sign In with Apple ID", comment: ""))
                     }
-                    .font(.headline)
+                    .font(.mochiBody(17))
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
@@ -702,7 +702,7 @@ private struct AppleIDStep: View {
 
                 if let errorMessage {
                     Text(errorMessage)
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(.red)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 16)
@@ -714,7 +714,7 @@ private struct AppleIDStep: View {
             VStack(spacing: 12) {
                 SwiftUI.Button(action: onNext) {
                     Text(NSLocalizedString("Continue", comment: ""))
-                        .font(.headline)
+                        .font(.mochiBody(17))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
@@ -725,7 +725,7 @@ private struct AppleIDStep: View {
 
                 SwiftUI.Button(action: onNext) {
                     Text(NSLocalizedString("Set Up Later", comment: ""))
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(.secondary)
                 }
                 .disabled(isSigningIn)
@@ -762,12 +762,12 @@ private struct CompleteStep: View {
                 Text(hasPairingFile
                     ? NSLocalizedString("You're All Set!", comment: "")
                     : NSLocalizedString("Setup Incomplete", comment: ""))
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.mochiBody(28, .bold))
 
                 Text(hasPairingFile
                     ? NSLocalizedString("MochiLoad setup is complete. You can now install and refresh apps.", comment: "")
                     : NSLocalizedString("You can enter MochiLoad, but a pairing file is required before you can install or refresh apps.", comment: ""))
-                    .font(.subheadline)
+                    .font(.mochiBody(15))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
@@ -798,7 +798,7 @@ private struct CompleteStep: View {
 
             SwiftUI.Button(action: onFinish) {
                 Text(NSLocalizedString("Open MochiLoad", comment: ""))
-                    .font(.headline)
+                    .font(.mochiBody(17))
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
@@ -815,25 +815,25 @@ private struct CompleteStep: View {
         HStack(spacing: 12) {
             Image(systemName: isConfigured ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .foregroundColor(isConfigured ? .green : .orange)
-                .font(.system(size: 20))
+                .font(.mochiBody(20))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.subheadline)
+                    .font(.mochiBody(15))
                     .fontWeight(.semibold)
 
                 if isConfigured {
                     Text(NSLocalizedString("Configured", comment: ""))
-                        .font(.caption)
+                        .font(.mochiBody(12))
                         .foregroundColor(.green)
                 } else {
                     Text(NSLocalizedString("Not Configured", comment: ""))
-                        .font(.caption)
+                        .font(.mochiBody(12))
                         .fontWeight(.medium)
                         .foregroundColor(.orange)
 
                     Text(warning)
-                        .font(.caption2)
+                        .font(.mochiBody(11))
                         .foregroundColor(.secondary)
                 }
             }

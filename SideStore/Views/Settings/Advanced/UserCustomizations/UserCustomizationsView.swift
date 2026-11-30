@@ -36,7 +36,7 @@ struct UserCustomizationsView: View {
     @State private var preferResignedIPA: Bool = UserDefaults.standard.preferResignedIPA
     @State private var pendingPreferIPAOngoing: Bool = false
     @State private var showPreferIPAToggleAlert: Bool = false
-    @AppStorage(MochiBackgroundStyle.userDefaultsKey) private var mochiBackgroundStyle: String = MochiBackgroundStyle.aurora.rawValue
+    @AppStorage(MochiBackgroundStyle.userDefaultsKey) private var mochiBackgroundStyle: String = MochiBackgroundStyle.mochi.rawValue
     @AppStorage(MochiBackgroundStyle.liveUserDefaultsKey) private var mochiLiveBackground: Bool = true
     @AppStorage(MochiAutomation.autoRefreshOnOpenKey) private var mochiAutoRefreshOnOpen: Bool = true
     @AppStorage(MochiRefreshLiveActivity.enabledKey) private var mochiRefreshLiveActivity: Bool = true

@@ -11,11 +11,11 @@ import WidgetKit
 import ActivityKit
 #endif
 
-private let mochiInk = Color(.sRGB, red: 11/255, green: 10/255, blue: 18/255)
+private let mochiInk = Color(.sRGB, red: 13/255, green: 10/255, blue: 20/255)
 private let mochiDeep = Color(.sRGB, red: 42/255, green: 27/255, blue: 92/255)
-private let mochiLavender = Color(.sRGB, red: 167/255, green: 139/255, blue: 250/255)
-private let mochiMint = Color(.sRGB, red: 94/255, green: 234/255, blue: 212/255)
-private let mochiOrange = Color(.sRGB, red: 253/255, green: 186/255, blue: 116/255)
+private let mochiLavender = Color(.sRGB, red: 156/255, green: 107/255, blue: 241/255)
+private let mochiMint = Color(.sRGB, red: 52/255, green: 211/255, blue: 153/255)
+private let mochiOrange = Color(.sRGB, red: 245/255, green: 184/255, blue: 74/255)
 
 struct MochiRefreshActivityWidget: Widget
 {

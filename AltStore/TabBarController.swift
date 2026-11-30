@@ -182,7 +182,7 @@ extension TabBarController
         guard self.mochiBackgroundHost == nil else { return }
         
         let host = UIHostingController(rootView: MochiAuroraBackground())
-        host.view.backgroundColor = UIColor(red: 11/255, green: 10/255, blue: 18/255, alpha: 1)
+        host.view.backgroundColor = MochiColors.uiInk
         host.view.isUserInteractionEnabled = false
         host.view.translatesAutoresizingMaskIntoConstraints = false
         self.view.insertSubview(host.view, at: 0)
@@ -197,13 +197,18 @@ extension TabBarController
         // Glassy bars so the colors show behind them too.
         let navigationAppearance = UINavigationBarAppearance()
         navigationAppearance.configureWithTransparentBackground()
-        navigationAppearance.titleTextAttributes = [.foregroundColor: UIColor.white]
-        navigationAppearance.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
+        // MochiWare fonts: Fredoka titles.
+        let titleAttributes: [NSAttributedString.Key: Any] = [.foregroundColor: MochiColors.uiText, .font: MochiFonts.uiTitle(17, weight: .semibold)]
+        let largeTitleAttributes: [NSAttributedString.Key: Any] = [.foregroundColor: MochiColors.uiText, .font: MochiFonts.uiTitle(34, weight: .bold)]
+        navigationAppearance.titleTextAttributes = titleAttributes
+        navigationAppearance.largeTitleTextAttributes = largeTitleAttributes
         let scrolledAppearance = UINavigationBarAppearance()
         scrolledAppearance.configureWithDefaultBackground()
         scrolledAppearance.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
-        scrolledAppearance.titleTextAttributes = [.foregroundColor: UIColor.white]
-        scrolledAppearance.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
+        scrolledAppearance.backgroundColor = MochiColors.uiInk.withAlphaComponent(0.55)
+        scrolledAppearance.shadowColor = UIColor.white.withAlphaComponent(0.075)
+        scrolledAppearance.titleTextAttributes = titleAttributes
+        scrolledAppearance.largeTitleTextAttributes = largeTitleAttributes
         
         for case let navigationController as UINavigationController in self.viewControllers ?? []
         {
@@ -214,6 +219,14 @@ extension TabBarController
         let tabAppearance = UITabBarAppearance()
         tabAppearance.configureWithDefaultBackground()
         tabAppearance.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+        tabAppearance.backgroundColor = MochiColors.uiInk.withAlphaComponent(0.6)
+        tabAppearance.shadowColor = UIColor.white.withAlphaComponent(0.075)
+        let tabFont = MochiFonts.uiBody(10, weight: .bold)
+        for itemAppearance in [tabAppearance.stackedLayoutAppearance, tabAppearance.inlineLayoutAppearance, tabAppearance.compactInlineLayoutAppearance]
+        {
+            itemAppearance.normal.titleTextAttributes = [.font: tabFont]
+            itemAppearance.selected.titleTextAttributes = [.font: tabFont]
+        }
         self.tabBar.standardAppearance = tabAppearance
         self.tabBar.scrollEdgeAppearance = tabAppearance
     }

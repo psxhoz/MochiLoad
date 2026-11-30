@@ -23,21 +23,21 @@ struct MochiShareCard: View
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "qrcode")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(Color(hex: 0xF9A8D4))
+                    .font(.mochiBody(17, .semibold))
+                    .foregroundColor(MochiColors.pink)
                     .frame(width: 34, height: 34)
-                    .background(Circle().fill(Color(hex: 0xF9A8D4).opacity(0.18)))
+                    .background(Circle().fill(MochiColors.pink.opacity(0.18)))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(NSLocalizedString("Share MochiLoad", comment: ""))
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.mochiBody(15, .semibold))
                         .foregroundColor(MochiColors.text)
                     Text(NSLocalizedString("Show a QR code a friend can scan.", comment: ""))
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(MochiColors.mutedText)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.mochiBody(13, .semibold))
                     .foregroundColor(MochiColors.mutedText)
             }
             .padding(14)
@@ -62,10 +62,10 @@ private struct MochiShareSheet: View
                 Capsule().fill(Color.white.opacity(0.3)).frame(width: 40, height: 5).padding(.top, 10)
 
                 Text(NSLocalizedString("Get MochiLoad", comment: ""))
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(.mochiTitle(24, .bold))
                     .foregroundColor(MochiColors.text)
                 Text(NSLocalizedString("Your friend scans this with their Camera to download MochiLoad. They'll need a computer (or a signing app) for the very first install.", comment: ""))
-                    .font(.subheadline)
+                    .font(.mochiBody(15))
                     .foregroundColor(MochiColors.mutedText)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)

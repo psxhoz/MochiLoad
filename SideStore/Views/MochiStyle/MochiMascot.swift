@@ -93,11 +93,11 @@ struct MochiCatMascot: View
                     .padding(-6)
             }
 
-            Image("SideStore")
+            Image(UIImage(named: "MochiHead") != nil ? "MochiHead" : "SideStore")
                 .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: self.size * 0.68, height: self.size * 0.68)
-                .clipShape(RoundedRectangle(cornerRadius: self.size * 0.18, style: .continuous))
+                .aspectRatio(contentMode: .fit)
+                .frame(width: self.size * 0.74, height: self.size * 0.74)
+                .shadow(color: self.glowColor.opacity(0.55), radius: 10)
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
                 .scaleEffect(self.mood == .sleeping ? (self.breathe ? 1.0 : 0.97) : 1)
                 .rotationEffect(.degrees(self.mood == .worried ? (self.breathe ? -4 : 4) : 0))
@@ -121,7 +121,7 @@ struct MochiCatMascot: View
             {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: self.size * 0.24, weight: .bold))
-                    .foregroundStyle(Color.white, Color(hex: 0x5EEAD4))
+                    .foregroundStyle(Color.white, MochiColors.ok)
                     .offset(x: self.size * 0.34, y: -self.size * 0.34)
                     .transition(.scale.combined(with: .opacity))
             }
@@ -139,7 +139,7 @@ struct MochiCatMascot: View
         switch self.mood
         {
         case .worried: return MochiColors.warning
-        case .celebrating: return Color(hex: 0x5EEAD4)
+        case .celebrating: return MochiColors.ok
         default: return Color.accentColor
         }
     }
@@ -217,7 +217,7 @@ struct MochiConfetti: View
     }
 
     private static let duration: TimeInterval = 1.8
-    private static let colors: [Color] = [Color(hex: 0xA78BFA), Color(hex: 0x5EEAD4), Color(hex: 0xFDBA74), Color(hex: 0xF9A8D4), .white]
+    private static let colors: [Color] = [MochiColors.lavender, MochiColors.ok, MochiColors.warning, MochiColors.pink, .white]
 
     var body: some View {
         TimelineView(.animation(paused: Date().timeIntervalSince(self.startDate) > Self.duration)) { timeline in
@@ -304,5 +304,67 @@ private struct MochiAppearModifier: ViewModifier
             .onAppear {
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.85).delay(self.delay)) { self.shown = true }
             }
+    }
+}
+
+// MARK: - Mochi photo card
+
+/// A random photo of the real Mochi with a little caption. Tap for another one.
+struct MochiPhotoCard: View
+{
+    private static let photos = ["loaf", "blep", "stare", "gaze", "sweater", "xmas", "pocket", "floor", "flash", "leopard"]
+    private static let captions = [
+        NSLocalizedString("Mochi is guarding your apps.", comment: ""),
+        NSLocalizedString("Mochi approves of this refresh schedule.", comment: ""),
+        NSLocalizedString("Mochi says: keep LocalDevVPN on.", comment: ""),
+        NSLocalizedString("Mochi checked. Everything's fine.", comment: ""),
+        NSLocalizedString("Mochi would like a snack now.", comment: ""),
+        NSLocalizedString("Mochi is watching the expiry dates.", comment: ""),
+        NSLocalizedString("Mochi did the hard part.", comment: ""),
+    ]
+
+    @State private var index = Int.random(in: 0..<MochiPhotoCard.photos.count)
+    @State private var caption = MochiPhotoCard.captions.randomElement() ?? ""
+    @State private var bob = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        SwiftUI.Button {
+            MochiHaptics.select()
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+                self.index = (self.index + Int.random(in: 1..<Self.photos.count)) % Self.photos.count
+                self.caption = Self.captions.randomElement() ?? ""
+            }
+        } label: {
+            HStack(spacing: 14) {
+                Image("MochiPhoto-\(Self.photos[self.index])")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 92, height: 92)
+                    .shadow(color: MochiColors.lavender.opacity(0.35), radius: 12)
+                    .offset(y: self.bob ? -3 : 3)
+                    .id(self.index)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+
+                VStack(alignment: .leading, spacing: 6) {
+                    MochiBadge(text: NSLocalizedString("Mochi", comment: ""), color: MochiColors.pink)
+                    Text(self.caption)
+                        .font(.mochiTitle(16, .semibold))
+                        .foregroundColor(MochiColors.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(NSLocalizedString("Tap for another Mochi.", comment: ""))
+                        .font(.mochiBody(12))
+                        .foregroundColor(MochiColors.dim)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .mochiGlass(cornerRadius: 22)
+        }
+        .buttonStyle(.plain)
+        .onAppear {
+            guard !self.reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) { self.bob = true }
+        }
     }
 }

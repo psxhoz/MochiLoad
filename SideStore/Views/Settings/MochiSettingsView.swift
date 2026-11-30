@@ -151,17 +151,17 @@ struct MochiSettingsView: View
             HStack(spacing: 14) {
                 ZStack {
                     Circle()
-                        .fill(LinearGradient(colors: [Color.accentColor, Color(hex: 0xF9A8D4)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .fill(LinearGradient(colors: [Color.accentColor, MochiColors.pink], startPoint: .topLeading, endPoint: .bottomTrailing))
                     if self.model.isSignedIn
                     {
                         Text(self.initials)
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .font(.mochiTitle(22, .bold))
                             .foregroundColor(.white)
                     }
                     else
                     {
                         Image(systemName: "person.fill")
-                            .font(.system(size: 22, weight: .semibold))
+                            .font(.mochiBody(22, .semibold))
                             .foregroundColor(.white)
                     }
                 }
@@ -169,11 +169,11 @@ struct MochiSettingsView: View
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(self.model.isSignedIn ? self.model.name : NSLocalizedString("Not signed in", comment: ""))
-                        .font(.system(size: 19, weight: .bold, design: .rounded))
+                        .font(.mochiTitle(19, .bold))
                         .foregroundColor(MochiColors.text)
                         .lineLimit(1)
                     Text(self.model.isSignedIn ? self.model.email : NSLocalizedString("Sign in with your Apple ID to install apps.", comment: ""))
-                        .font(.subheadline)
+                        .font(.mochiBody(15))
                         .foregroundColor(MochiColors.mutedText)
                         .lineLimit(2)
                 }
@@ -183,15 +183,15 @@ struct MochiSettingsView: View
             if self.model.isSignedIn
             {
                 HStack(spacing: 8) {
-                    Image(systemName: "checkmark.seal.fill").foregroundColor(Color(hex: 0x5EEAD4))
+                    Image(systemName: "checkmark.seal.fill").foregroundColor(MochiColors.ok)
                     Text(self.model.signingSummary)
-                        .font(.footnote.weight(.semibold))
+                        .font(.mochiBody(13, .semibold))
                         .foregroundColor(MochiColors.text)
                     Spacer()
                     SwiftUI.Button(NSLocalizedString("Sign Out", comment: "")) {
                         self.confirmSignOut = true
                     }
-                    .font(.footnote.weight(.semibold))
+                    .font(.mochiBody(13, .semibold))
                     .foregroundColor(MochiColors.mutedText)
                 }
                 .padding(12)
@@ -222,7 +222,7 @@ struct MochiSettingsView: View
 
     private var automaticCard: some View {
         VStack(spacing: 0) {
-            self.toggle(icon: "arrow.triangle.2.circlepath", color: Color(hex: 0x5EEAD4),
+            self.toggle(icon: "arrow.triangle.2.circlepath", color: MochiColors.ok,
                         title: NSLocalizedString("Keep apps working", comment: ""),
                         subtitle: NSLocalizedString("Refreshes apps before they expire: when you open MochiLoad, in the background, and overnight while charging.", comment: ""),
                         isOn: Binding(get: { self.keepFresh }, set: { value in
@@ -239,7 +239,7 @@ struct MochiSettingsView: View
                             self.autoUpdateApps = value
                         }))
             Divider().background(Color.white.opacity(0.08)).padding(.leading, 52)
-            self.toggle(icon: "rectangle.badge.checkmark", color: Color(hex: 0xFDBA74),
+            self.toggle(icon: "rectangle.badge.checkmark", color: MochiColors.warning,
                         title: NSLocalizedString("Show progress on Lock Screen", comment: ""),
                         subtitle: NSLocalizedString("A live progress bar (and Dynamic Island) while apps refresh.", comment: ""),
                         isOn: self.$lockScreenProgress)
@@ -253,16 +253,16 @@ struct MochiSettingsView: View
         Toggle(isOn: Binding(get: { isOn.wrappedValue }, set: { isOn.wrappedValue = $0; MochiHaptics.select() })) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.mochiBody(15, .semibold))
                     .foregroundColor(color)
                     .frame(width: 30, height: 30)
                     .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(color.opacity(0.16)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.mochiBody(15, .semibold))
                         .foregroundColor(MochiColors.text)
                     Text(subtitle)
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(MochiColors.mutedText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -317,12 +317,12 @@ struct MochiSettingsView: View
                 NotificationCenter.default.post(name: .mochiOpenFixIt, object: nil)
             }
             Divider().background(Color.white.opacity(0.08)).padding(.leading, 52)
-            self.linkRow(icon: "checkmark.seal", color: Color(hex: 0x5EEAD4), title: NSLocalizedString("Your Certificate", comment: ""),
+            self.linkRow(icon: "checkmark.seal", color: MochiColors.ok, title: NSLocalizedString("Your Certificate", comment: ""),
                          subtitle: NSLocalizedString("Use a paid certificate (optional)", comment: "")) {
                 NotificationCenter.default.post(name: .mochiOpenCertificate, object: nil)
             }
             Divider().background(Color.white.opacity(0.08)).padding(.leading, 52)
-            self.linkRow(icon: "link", color: Color(hex: 0xFDBA74), title: NSLocalizedString("Pair This iPhone Again", comment: ""),
+            self.linkRow(icon: "link", color: MochiColors.warning, title: NSLocalizedString("Pair This iPhone Again", comment: ""),
                          subtitle: NSLocalizedString("Only if Fix It says pairing is needed", comment: "")) {
                 NotificationCenter.default.post(name: .mochiOpenPairing, object: nil)
             }
@@ -339,21 +339,21 @@ struct MochiSettingsView: View
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.mochiBody(15, .semibold))
                     .foregroundColor(color)
                     .frame(width: 30, height: 30)
                     .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(color.opacity(0.16)))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.mochiBody(15, .semibold))
                         .foregroundColor(MochiColors.text)
                     Text(subtitle)
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(MochiColors.mutedText)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.mochiBody(12, .semibold))
                     .foregroundColor(MochiColors.mutedText)
             }
             .padding(.vertical, 12)
@@ -370,9 +370,9 @@ struct MochiSettingsView: View
                 Image(systemName: "slider.horizontal.3")
                 Text(NSLocalizedString("All Settings (for experts)", comment: ""))
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                Image(systemName: "chevron.right").font(.mochiBody(12, .semibold))
             }
-            .font(.system(size: 14, weight: .medium))
+            .font(.mochiBody(14, .medium))
             .foregroundColor(MochiColors.mutedText)
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white.opacity(0.12)))
@@ -383,10 +383,10 @@ struct MochiSettingsView: View
     private var credits: some View {
         VStack(spacing: 6) {
             Text(String(format: NSLocalizedString("MochiLoad %@", comment: ""), Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
-                .font(.footnote.weight(.semibold))
+                .font(.mochiBody(13, .semibold))
                 .foregroundColor(MochiColors.mutedText)
             Text(NSLocalizedString("Built on SideStore and AltStore (AGPLv3). Thank you to the SideStore team and everyone who works on it.", comment: ""))
-                .font(.caption)
+                .font(.mochiBody(12))
                 .foregroundColor(MochiColors.mutedText.opacity(0.8))
                 .multilineTextAlignment(.center)
             HStack(spacing: 16) {
@@ -394,7 +394,7 @@ struct MochiSettingsView: View
                 Link("SideStore", destination: URL(string: "https://github.com/SideStore/SideStore")!)
                 Link(NSLocalizedString("License", comment: ""), destination: URL(string: "https://www.gnu.org/licenses/agpl-3.0.html")!)
             }
-            .font(.caption.weight(.semibold))
+            .font(.mochiBody(12, .semibold))
             .foregroundColor(Color.accentColor)
         }
         .frame(maxWidth: .infinity)

@@ -108,6 +108,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // register crash handler
         setupCrashHandler()
         MochiCrashReporter.install() // MochiLoad: show the crash reason on next launch
+        MochiFonts.register()         // MochiLoad: Fredoka + Nunito (MochiWare look)
         MochiSafeMode.launchStarted() // MochiLoad: safe mode after repeated crashes, cleanup of leftovers
         MochiNightRefresh.register()  // MochiLoad: refresh apps overnight while charging
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { MochiSafeMode.markHealthy() }

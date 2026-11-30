@@ -101,20 +101,20 @@ struct MochiLearnCards: View
             }) {
                 HStack(spacing: 14) {
                     Image(systemName: item.icon)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.mochiBody(18, .semibold))
                         .foregroundColor(.accentColor)
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.question)
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .font(.mochiTitle(16, .semibold))
                             .foregroundColor(MochiColors.text)
                         Text(item.short)
-                            .font(.footnote)
+                            .font(.mochiBody(13))
                             .foregroundColor(MochiColors.mutedText)
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.mochiBody(14, .semibold))
                         .foregroundColor(MochiColors.mutedText)
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
                 }
@@ -132,7 +132,7 @@ struct MochiLearnCards: View
                         self.slotsPicture
                     }
                     Text(item.answer)
-                        .font(.subheadline)
+                        .font(.mochiBody(15))
                         .foregroundColor(MochiColors.text.opacity(0.9))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -162,10 +162,10 @@ struct MochiLearnCards: View
     {
         VStack(spacing: 2) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.mochiBody(12, .semibold))
                 .foregroundColor(MochiColors.text)
             Text(subtitle)
-                .font(.system(size: 11))
+                .font(.mochiBody(11))
                 .foregroundColor(MochiColors.mutedText)
         }
         .frame(maxWidth: .infinity, minHeight: 60)

@@ -83,8 +83,8 @@ struct MochiCertificateView: View
     private var statusCard: some View {
         HStack(spacing: 16) {
             Image(systemName: self.summary == nil ? "person.badge.key" : "checkmark.seal.fill")
-                .font(.system(size: 28, weight: .semibold))
-                .foregroundColor(self.summary == nil ? Color.accentColor : Color(hex: 0x5EEAD4))
+                .font(.mochiBody(28, .semibold))
+                .foregroundColor(self.summary == nil ? Color.accentColor : MochiColors.ok)
                 .frame(width: 60, height: 60)
                 .background(Circle().fill(Color.white.opacity(0.08)))
 
@@ -96,20 +96,20 @@ struct MochiCertificateView: View
                          : (summary.expirationDate <= Date()
                             ? NSLocalizedString("Certificate expired", comment: "")
                             : NSLocalizedString("Certificate turned off", comment: "")))
-                        .font(.system(size: 19, weight: .bold, design: .rounded))
+                        .font(.mochiTitle(19, .bold))
                         .foregroundColor(MochiColors.text)
                     Text(String(format: NSLocalizedString("%@ · expires %@", comment: ""), summary.teamName,
                                 DateFormatter.localizedString(from: summary.expirationDate, dateStyle: .medium, timeStyle: .none)))
-                        .font(.subheadline)
+                        .font(.mochiBody(15))
                         .foregroundColor(summary.expirationDate <= Date() ? MochiColors.warning : MochiColors.mutedText)
                 }
                 else
                 {
                     Text(NSLocalizedString("Using your free Apple ID", comment: ""))
-                        .font(.system(size: 19, weight: .bold, design: .rounded))
+                        .font(.mochiTitle(19, .bold))
                         .foregroundColor(MochiColors.text)
                     Text(NSLocalizedString("Apps last 7 days and refresh automatically. Max 3 apps.", comment: ""))
-                        .font(.subheadline)
+                        .font(.mochiBody(15))
                         .foregroundColor(MochiColors.mutedText)
                 }
             }
@@ -122,7 +122,7 @@ struct MochiCertificateView: View
     private var addCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(NSLocalizedString("Pick the zip you got with your certificate (or the .p12 and .mobileprovision files together). MochiLoad finds the password file by itself.", comment: ""))
-                .font(.subheadline)
+                .font(.mochiBody(15))
                 .foregroundColor(MochiColors.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -161,10 +161,10 @@ struct MochiCertificateView: View
             })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(NSLocalizedString("Use it for my apps", comment: ""))
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.mochiBody(15, .semibold))
                         .foregroundColor(MochiColors.text)
                     Text(NSLocalizedString("Off = back to your free Apple ID at the next refresh.", comment: ""))
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(MochiColors.mutedText)
                 }
             }
@@ -181,8 +181,8 @@ struct MochiCertificateView: View
                 self.confirmRemove = true
             } label: {
                 Text(NSLocalizedString("Remove Certificate", comment: ""))
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Color(hex: 0xF87171))
+                    .font(.mochiBody(15, .semibold))
+                    .foregroundColor(MochiColors.error)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
             }
@@ -210,7 +210,7 @@ struct MochiCertificateView: View
                 .foregroundColor(Color.accentColor)
                 .frame(width: 22)
             Text(text)
-                .font(.footnote)
+                .font(.mochiBody(13))
                 .foregroundColor(MochiColors.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
         }

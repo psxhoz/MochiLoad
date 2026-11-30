@@ -343,10 +343,10 @@ struct MochiFixItView: View
                         : (self.model.problemCount == 1
                            ? NSLocalizedString("1 thing to fix", comment: "")
                            : String(format: NSLocalizedString("%d things to fix", comment: ""), self.model.problemCount))))
-                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .font(.mochiTitle(21, .bold))
                     .foregroundColor(MochiColors.text)
                 Text(NSLocalizedString("Tap a button to fix each one. Pull down to check again.", comment: ""))
-                    .font(.subheadline)
+                    .font(.mochiBody(15))
                     .foregroundColor(MochiColors.mutedText)
             }
         }
@@ -361,22 +361,22 @@ struct MochiFixItView: View
                 switch check.status
                 {
                 case .checking: ProgressView().tint(.white)
-                case .good: Image(systemName: "checkmark.circle.fill").foregroundColor(Color(hex: 0x5EEAD4))
+                case .good: Image(systemName: "checkmark.circle.fill").foregroundColor(MochiColors.ok)
                 case .warning: Image(systemName: "exclamationmark.triangle.fill").foregroundColor(MochiColors.warning)
-                case .problem: Image(systemName: "xmark.circle.fill").foregroundColor(Color(hex: 0xF87171))
+                case .problem: Image(systemName: "xmark.circle.fill").foregroundColor(MochiColors.error)
                 }
             }
-            .font(.system(size: 20))
+            .font(.mochiBody(20))
             .frame(width: 26)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(check.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.mochiBody(15, .semibold))
                     .foregroundColor(MochiColors.text)
                 if !check.detail.isEmpty
                 {
                     Text(check.detail)
-                        .font(.footnote)
+                        .font(.mochiBody(13))
                         .foregroundColor(MochiColors.mutedText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -390,7 +390,7 @@ struct MochiFixItView: View
                     self.model.perform(check.fix)
                 } label: {
                     Text(check.fixTitle)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.mochiBody(13, .semibold))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                         .background(Capsule().fill(check.status == .problem ? Color.accentColor : Color.white.opacity(0.14)))
@@ -434,16 +434,16 @@ struct MochiLimitsCard: View
     private func meter(title: String, used: Int, total: Int, explanation: String) -> some View {
         let left = max(total - used, 0)
         let fraction = total > 0 ? min(Double(used) / Double(total), 1) : 0
-        let color: Color = left == 0 ? Color(hex: 0xF87171) : (fraction >= 0.7 ? MochiColors.warning : Color(hex: 0x5EEAD4))
+        let color: Color = left == 0 ? MochiColors.error : (fraction >= 0.7 ? MochiColors.warning : MochiColors.ok)
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.mochiBody(15, .semibold))
                     .foregroundColor(MochiColors.text)
                 Spacer()
                 Text(String(format: NSLocalizedString("%d of %d left", comment: ""), left, total))
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.mochiTitle(14, .bold))
                     .foregroundColor(color)
             }
             GeometryReader { geometry in
@@ -456,7 +456,7 @@ struct MochiLimitsCard: View
             }
             .frame(height: 8)
             Text(explanation)
-                .font(.footnote)
+                .font(.mochiBody(13))
                 .foregroundColor(MochiColors.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
         }
