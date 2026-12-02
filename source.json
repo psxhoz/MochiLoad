@@ -20,12 +20,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.36",
-          "buildVersion": "36",
-          "date": "2026-12-02T00:23:16Z",
-          "localizedDescription": "Certificate picker rebuilt (UIKit, like Feather), old MochiLoad copies, certificate reminders",
+          "version": "1.0.37",
+          "buildVersion": "37",
+          "date": "2026-12-02T06:22:33Z",
+          "localizedDescription": "Paid certificate: sign every app with it and install Feather-style (no computer)",
           "downloadURL": "https://github.com/psxhoz/MochiLoad/releases/download/latest-build/MochiLoad.ipa",
-          "size": 40989619,
+          "size": 41039338,
           "minOSVersion": "15.0"
         }
       ],
