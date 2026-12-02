@@ -131,6 +131,11 @@ if grep -q "MOCHI_SMOKE: cert .*FAILED" "$OUT/app.log"; then
   grep "MOCHI_SMOKE: cert" "$OUT/app.log"
   fail "Adding a certificate failed in the crash test."
 fi
+if grep -q "MOCHI_SMOKE: server: FAILED" "$OUT/app.log"; then
+  grep "MOCHI_SMOKE: server" "$OUT/app.log"
+  fail "The install server failed in the crash test."
+fi
+grep "MOCHI_SMOKE: server\|MOCHI_SMOKE: manifest" "$OUT/app.log" || true
 if grep -q "MOCHI_SMOKE: cert test: finished" "$OUT/app.log"; then
   echo "Certificate import test passed."
 fi

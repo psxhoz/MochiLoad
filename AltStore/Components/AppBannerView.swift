@@ -184,12 +184,18 @@ extension AppBannerView
         {
             if installedApp.mochiIsOldCopy
             {
-                self.subtitleLabel.text = NSLocalizedString("Old copy · hold to delete", comment: "")
+                self.subtitleLabel.text = installedApp.mochiIsAppleIDLeftover
+                    ? NSLocalizedString("Apple ID copy · hold to delete", comment: "")
+                    : NSLocalizedString("Old copy · hold to delete", comment: "")
                 self.accessibilityLabel = String(format: NSLocalizedString("Old copy of %@", comment: ""), values.name)
             }
             else if installedApp.bundleIdentifier == StoreApp.altstoreAppID
             {
                 self.subtitleLabel.text = NSLocalizedString("This one · in use", comment: "")
+            }
+            else if installedApp.mochiIsOnPaidCertificate
+            {
+                self.subtitleLabel.text = NSLocalizedString("Your certificate", comment: "")
             }
         }
         self.buttonLabel.isHidden = true

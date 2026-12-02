@@ -194,7 +194,13 @@ enum MochiSmokeTest
                     {
                         let summary = try await MochiCertificateImporter.importCertificate(from: [url], typedPassword: "")
                         let active = MochiPaidCertificate.activeProfile != nil
-                        self.log("cert \(name): OK (\(summary.teamName), active: \(active))")
+                        let readiness = MochiPaidCertificate.readiness
+                        let noComputer = MochiPaidCertificate.installsWithoutComputer("com.psxhoz.mochilocation")
+                        self.log("cert \(name): OK (\(summary.teamName), active: \(active), readiness: \(readiness), installs without computer: \(noComputer))")
+                        if !active || readiness != .ready || !noComputer
+                        {
+                            self.log("cert \(name): FAILED it was added but can't sign apps")
+                        }
                     }
                     catch
                     {
@@ -203,6 +209,60 @@ enum MochiSmokeTest
                     MochiPaidCertificate.remove()
                 }
                 self.log("cert test: finished")
+            }
+        }
+        self.add("local install server test") {
+            Task.detached {
+                do
+                {
+                    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("MochiServerTest-\(UUID().uuidString)")
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    defer { try? FileManager.default.removeItem(at: folder) }
+                    var bytes = [UInt8](repeating: 0, count: 3 * 1024 * 1024 + 123)
+                    for index in bytes.indices { bytes[index] = UInt8(truncatingIfNeeded: index &* 31 &+ 7) }
+                    let original = Data(bytes)
+                    let file = folder.appendingPathComponent("test.ipa")
+                    try original.write(to: file)
+
+                    let server = try MochiLocalServer(fileURL: file)
+                    try server.start()
+                    defer { server.stop() }
+                    let url = URL(string: "http://127.0.0.1:\(server.port)\(server.payloadPath)")!
+
+                    let (whole, response) = try await URLSession.shared.data(from: url)
+                    let wholeOK = (response as? HTTPURLResponse)?.statusCode == 200 && whole == original && server.state.payloadFinished
+
+                    var request = URLRequest(url: url)
+                    request.setValue("bytes=100-199", forHTTPHeaderField: "Range")
+                    let (part, partResponse) = try await URLSession.shared.data(for: request)
+                    let partOK = (partResponse as? HTTPURLResponse)?.statusCode == 206 && part == original.subdata(in: 100 ..< 200)
+
+                    let missing = URL(string: "http://127.0.0.1:\(server.port)/nope.ipa")!
+                    let (_, missingResponse) = try await URLSession.shared.data(from: missing)
+                    let missingOK = (missingResponse as? HTTPURLResponse)?.statusCode == 404
+
+                    if wholeOK && partOK && missingOK
+                    {
+                        self.log("server: OK (whole file, range, 404)")
+                    }
+                    else
+                    {
+                        self.log("server: FAILED whole=\(wholeOK) range=\(partOK) 404=\(missingOK)")
+                    }
+                }
+                catch
+                {
+                    self.log("server: FAILED \(error)")
+                }
+
+                if let problem = await MochiOTAInstaller.checkManifestHelper()
+                {
+                    self.log("manifest helper: unreachable from CI (\(problem))")
+                }
+                else
+                {
+                    self.log("manifest helper: OK")
+                }
             }
         }
         self.add("wait for certificate test") {}

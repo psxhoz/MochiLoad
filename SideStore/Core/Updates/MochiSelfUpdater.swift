@@ -112,14 +112,17 @@ final class MochiSelfUpdater: ObservableObject
             return false
         }
 
-        do
+        if !MochiPaidCertificate.installsWithoutComputer(StoreApp.altstoreAppID)
         {
-            try await ensureMinimuxerReady()
-        }
-        catch
-        {
-            debugLog("[MochiSelfUpdater] Not connected; leaving the update for later.")
-            return false
+            do
+            {
+                try await ensureMinimuxerReady()
+            }
+            catch
+            {
+                debugLog("[MochiSelfUpdater] Not connected; leaving the update for later.")
+                return false
+            }
         }
 
         self.lastAutoAttempt = (version, Date())
@@ -160,7 +163,10 @@ final class MochiSelfUpdater: ObservableObject
             Task { @MainActor in
                 do
                 {
-                    try await ensureMinimuxerReady()
+                    if !MochiPaidCertificate.installsWithoutComputer(StoreApp.altstoreAppID)
+                    {
+                        try await ensureMinimuxerReady()
+                    }
                     self.performUpdate(installedApp, version: version, presentingViewController: presentingViewController, automatic: false)
                 }
                 catch

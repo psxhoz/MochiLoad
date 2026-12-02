@@ -91,6 +91,9 @@ final class MochiHomeViewModel: ObservableObject
     @Published var icons: [String: UIImage] = [:]
     /// Other MochiLoad copies on this iPhone (names), to offer deleting them.
     @Published var oldCopyCount = 0
+    @Published var oldCopyNames = ""
+    /// Apps still signed with the Apple ID although a paid certificate could sign them.
+    @Published var appsToMove: [String] = []
     @Published var certificate: MochiPaidCertificate.Summary?
 
     private var connectionTask: Task<Void, Never>?
@@ -115,8 +118,11 @@ final class MochiHomeViewModel: ObservableObject
             MochiAppUpdater.shared.reload()
 
             let allActive = InstalledApp.fetchActiveApps(in: context)
-            self.oldCopyCount = MochiOldCopies.all(in: context).count
+            let oldCopies = MochiOldCopies.all(in: context)
+            self.oldCopyCount = oldCopies.count
+            self.oldCopyNames = oldCopies.map { $0.mochiIsAppleIDLeftover ? String(format: NSLocalizedString("%@ (Apple ID)", comment: ""), $0.name) : $0.name }.joined(separator: ", ")
             self.certificate = MochiPaidCertificate.isEnabled ? MochiPaidCertificate.summary : nil
+            self.appsToMove = MochiCertificateMigration.appsToMove(in: context).map { $0.name }
             let installedApps = allActive.filter { !$0.mochiIsOldCopy }
             self.apps = installedApps
                 .map { MochiHomeApp(id: $0.bundleIdentifier, name: $0.name, refreshedDate: $0.refreshedDate, expirationDate: $0.expirationDate) }
@@ -222,6 +228,12 @@ struct MochiHomeView: View
                             .mochiAppear(delay: 0.07)
                     }
 
+                    if !self.model.appsToMove.isEmpty
+                    {
+                        self.moveAppsCard
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+
                     self.fixItButton
                         .mochiAppear(delay: 0.09)
 
@@ -260,6 +272,7 @@ struct MochiHomeView: View
         .environment(\.colorScheme, .dark)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: self.updater.availableVersion)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: self.model.oldCopyCount)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: self.model.appsToMove)
         .onAppear {
             self.model.reload()
             Task { await self.updater.checkForUpdate() }
@@ -526,10 +539,12 @@ struct MochiHomeView: View
                 .frame(width: 40, height: 40)
                 .background(Circle().fill(MochiColors.warning.opacity(0.16)))
             VStack(alignment: .leading, spacing: 2) {
-                Text(NSLocalizedString("Old MochiLoad found", comment: ""))
+                Text(self.model.oldCopyCount == 1 ? NSLocalizedString("An old copy is still installed", comment: "") : String(format: NSLocalizedString("%d old copies are still installed", comment: ""), self.model.oldCopyCount))
                     .font(.mochiTitle(16, .semibold))
                     .foregroundColor(MochiColors.text)
-                Text(NSLocalizedString("You only need this one. Delete the old copy?", comment: ""))
+                Text(self.model.oldCopyNames.isEmpty
+                     ? NSLocalizedString("You only need the new one. Delete the old copy?", comment: "")
+                     : String(format: NSLocalizedString("%@ — you have the new one now. Delete the old?", comment: ""), self.model.oldCopyNames))
                     .font(.mochiBody(13))
                     .foregroundColor(MochiColors.mutedText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -547,6 +562,41 @@ struct MochiHomeView: View
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .background(Capsule().fill(MochiColors.warning))
+                    .foregroundColor(MochiColors.ink)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .mochiGlass(cornerRadius: 22)
+    }
+
+    private var moveAppsCard: some View
+    {
+        HStack(spacing: 14) {
+            Image(systemName: "arrow.right.circle.fill")
+                .font(.mochiBody(19, .semibold))
+                .foregroundColor(MochiColors.lavender)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(MochiColors.lavender.opacity(0.16)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(NSLocalizedString("Still on your Apple ID", comment: ""))
+                    .font(.mochiTitle(16, .semibold))
+                    .foregroundColor(MochiColors.text)
+                Text(String(format: NSLocalizedString("%@ — move to your certificate so they never expire in 7 days.", comment: ""), self.model.appsToMove.joined(separator: ", ")))
+                    .font(.mochiBody(13))
+                    .foregroundColor(MochiColors.mutedText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            SwiftUI.Button {
+                MochiHaptics.tap()
+                MochiCertificateMigration.moveAll(presenter: UIApplication.shared.topViewController())
+            } label: {
+                Text(NSLocalizedString("Move", comment: ""))
+                    .font(.mochiBody(14, .semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(MochiColors.gradient))
                     .foregroundColor(MochiColors.ink)
             }
             .buttonStyle(.plain)

@@ -28,11 +28,20 @@ final class UpdateAppCertificateOperation: BasePipelineOperation<InstallAppOpera
             ?? ProfileManager.shared.getAssignedProfile(for: targetBundleID)
             ?? MochiPaidCertificate.profile(for: targetBundleID)
 
+        if profileToUse == nil, MochiPaidCertificate.savedProfile != nil {
+            debugLog("[UpdateAppCertificateOperation] A paid certificate is saved but can't sign right now (\(MochiPaidCertificate.readiness)); using the Apple ID for '\(targetBundleID)'.")
+        }
+
         if let assignedProfile = profileToUse {
             debugLog("[UpdateAppCertificateOperation] Target bundle '\(targetBundleID)' using assigned profile: '\(assignedProfile.name)' (\(assignedProfile.uuid))")
             self.context.overrideProvisioningProfile = assignedProfile
 
-            if let matchingCert = ProfileManager.shared.getMatchingCertificate(for: assignedProfile) {
+            if MochiPaidCertificate.isPaidProfile(assignedProfile),
+               let paidCert = MochiPaidCertificate.signingCertificate(for: assignedProfile) {
+                // MochiLoad's own copy of the paid certificate (doesn't depend on the Keychain).
+                debugLog("[UpdateAppCertificateOperation] Signing '\(targetBundleID)' with the paid certificate \(paidCert.serialNumber).")
+                self.context.overrideSigningCertificate = paidCert
+            } else if let matchingCert = ProfileManager.shared.getMatchingCertificate(for: assignedProfile) {
                 debugLog("[UpdateAppCertificateOperation] Loaded matching certificate '\(matchingCert.serialNumber)' for assigned profile. Setting context.overrideSigningCertificate.")
                 self.context.overrideSigningCertificate = matchingCert
             } else if let serialNumber = self.context.installedApp?.certificateSerialNumber,

@@ -21,7 +21,7 @@ final class CreateIpaOperation: BasePipelineOperation<InstallAppOperationContext
         try await super.executePreconditionCheck(parentProgress: parentProgress)
         self.setProgress(10)
 
-        guard UserDefaults.standard.preferResignedIPA || UserDefaults.standard.isExportResignedAppEnabled else {
+        guard UserDefaults.standard.preferResignedIPA || UserDefaults.standard.isExportResignedAppEnabled || self.context.mochiInstallsWithoutComputer else {
             debugLog("[CreateIpaOperation] Skipping: preferResignedIPA and isExportResignedAppEnabled are disabled")
             self.setProgress(100)
             return nil
@@ -40,5 +40,14 @@ final class CreateIpaOperation: BasePipelineOperation<InstallAppOperationContext
         self.setProgress(100)
         debugLog("[CreateIpaOperation] Packaged IPA created at \(ipaURL.path)")
         return ipaURL
+    }
+}
+
+extension InstallAppOperationContext
+{
+    /// MochiLoad: apps signed with the paid certificate install like Feather (no computer, no pairing).
+    var mochiInstallsWithoutComputer: Bool {
+        guard let profile = self.overrideProvisioningProfile, MochiPaidCertificate.isPaidProfile(profile) else { return false }
+        return UserDefaults.standard.object(forKey: "mochi.installWithoutComputer") as? Bool ?? true
     }
 }

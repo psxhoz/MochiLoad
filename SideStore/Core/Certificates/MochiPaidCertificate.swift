@@ -61,9 +61,93 @@ enum MochiPaidCertificate
               let uuidString = UserDefaults.standard.string(forKey: profileKey),
               let profile = ProfileManager.shared.getProfile(uuidString: uuidString),
               profile.expirationDate > Date(),
-              ProfileManager.shared.getMatchingCertificate(for: profile) != nil
+              self.signingCertificate(for: profile) != nil
         else { return nil }
         return profile
+    }
+
+    // MARK: - The certificate itself
+
+    /// MochiLoad keeps its own copy of the paid certificate (encrypted, in its own storage), so signing
+    /// never depends on the Keychain. A MochiLoad installed by another app (Feather, a computer) can
+    /// have a Keychain it can't write to, which made apps quietly fall back to the Apple ID.
+    private static var certificateDirectory: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("MochiLoad", isDirectory: true)
+            .appendingPathComponent("PaidCertificate", isDirectory: true)
+    }
+
+    private static let cacheLock = NSLock()
+    private static var cachedCertificate: ALTCertificate?
+
+    private static func storeCertificate(_ certificate: ALTCertificate)
+    {
+        guard let directory = self.certificateDirectory else { return }
+        do
+        {
+            let password = self.cleanSerial(certificate.serialNumber)
+            let data = try CertificateManager.convert(certificate, password: password)
+            try? FileManager.default.removeItem(at: directory)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var url = directory.appendingPathComponent(password).appendingPathExtension("p12")
+            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? url.setResourceValues(values)
+            self.cacheLock.lock(); self.cachedCertificate = certificate; self.cacheLock.unlock()
+            debugLog("[MochiPaidCertificate] Saved MochiLoad's own copy of certificate \(certificate.serialNumber).")
+        }
+        catch
+        {
+            debugLog("[MochiPaidCertificate] Couldn't save MochiLoad's own copy of the certificate: \(error)")
+        }
+    }
+
+    private static func loadStoredCertificate() -> ALTCertificate?
+    {
+        self.cacheLock.lock()
+        if let cached = self.cachedCertificate { self.cacheLock.unlock(); return cached }
+        self.cacheLock.unlock()
+
+        guard let directory = self.certificateDirectory,
+              let file = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).first(where: { $0.pathExtension == "p12" }),
+              let data = try? Data(contentsOf: file),
+              let certificate = try? ALTCertificate(p12Data: data, password: file.deletingPathExtension().lastPathComponent)
+        else { return nil }
+
+        self.cacheLock.lock(); self.cachedCertificate = certificate; self.cacheLock.unlock()
+        return certificate
+    }
+
+    /// The certificate (with its private key) that signs with `profile`, or nil.
+    static func signingCertificate(for profile: ALTProvisioningProfile) -> ALTCertificate?
+    {
+        let serials = Set(profile.certificates.map { self.cleanSerial($0.serialNumber) })
+        if let stored = self.loadStoredCertificate(), serials.contains(self.cleanSerial(stored.serialNumber))
+        {
+            return stored
+        }
+        if let fromKeychain = ProfileManager.shared.getMatchingCertificate(for: profile)
+        {
+            // Older MochiLoad versions only kept it in the Keychain: keep a copy from now on.
+            if self.isPaidProfile(profile) { self.storeCertificate(fromKeychain) }
+            return fromKeychain
+        }
+        return nil
+    }
+
+    /// Why the saved certificate can or can't sign right now (shown on Your Certificate).
+    enum Readiness: Equatable
+    {
+        case none, ready, turnedOff, expired, missingKey
+    }
+
+    static var readiness: Readiness {
+        guard let profile = self.savedProfile else { return .none }
+        if profile.expirationDate <= Date() { return .expired }
+        if self.signingCertificate(for: profile) == nil { return .missingKey }
+        if !self.isEnabled { return .turnedOff }
+        return .ready
     }
 
     /// The saved profile even if it's expired (to show its state).
@@ -98,7 +182,7 @@ enum MochiPaidCertificate
     /// Serial number of the certificate in use, to tell paid-signed apps apart.
     static var activeSerialNumber: String? {
         guard let profile = self.activeProfile else { return nil }
-        return ProfileManager.shared.getMatchingCertificate(for: profile)?.serialNumber
+        return self.signingCertificate(for: profile)?.serialNumber
     }
 
     /// The profile to sign `bundleIdentifier` with, or nil to use the Apple ID as usual.
@@ -113,11 +197,23 @@ enum MochiPaidCertificate
                   profile.expirationDate > Date(),
                   let running = MochiRunningSignature.current,
                   profile.teamIdentifier == running.teamID,
-                  ProfileManager.shared.getMatchingCertificate(for: profile) != nil
+                  self.signingCertificate(for: profile) != nil
             else { return nil }
             return profile
         }
         return self.activeProfile
+    }
+
+    /// True if `bundleIdentifier` will be signed with the paid certificate and installed Feather-style
+    /// (no pairing or LocalDevVPN needed).
+    static func installsWithoutComputer(_ bundleIdentifier: String) -> Bool
+    {
+        guard UserDefaults.standard.object(forKey: "mochi.installWithoutComputer") as? Bool ?? true else { return false }
+        if let assigned = ProfileManager.shared.getAssignedProfile(for: bundleIdentifier)
+        {
+            return self.isPaidProfile(assigned) && self.activeProfile != nil
+        }
+        return self.profile(for: bundleIdentifier) != nil
     }
 
     /// True if `profile` is the saved paid certificate's profile.
@@ -165,6 +261,7 @@ enum MochiPaidCertificate
 
         CertificateManager.shared.saveCertificate(certificate)
         let imported = try ProfileManager.shared.importProfile(data: profileData)
+        self.storeCertificate(certificate)
         UserDefaults.standard.set(imported.uuid.uuidString, forKey: profileKey)
         self.isEnabled = true
 
@@ -379,6 +476,8 @@ enum MochiPaidCertificate
         }
         UserDefaults.standard.removeObject(forKey: profileKey)
         ProfileManager.shared.cleanupStaleAssignments()
+        if let directory = self.certificateDirectory { try? FileManager.default.removeItem(at: directory) }
+        self.cacheLock.lock(); self.cachedCertificate = nil; self.cacheLock.unlock()
         MochiCertificateReminder.schedule()
     }
 }

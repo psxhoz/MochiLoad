@@ -52,7 +52,11 @@ final class MochiAppUpdater: ObservableObject
         let apps = self.appsWithUpdates()
         guard !apps.isEmpty else { return false }
 
-        do { try await ensureMinimuxerReady() } catch { return false }
+        // Paid-certificate apps install without a connection (Feather-style); the rest need LocalDevVPN.
+        if !apps.allSatisfy({ MochiPaidCertificate.installsWithoutComputer($0.bundleIdentifier) })
+        {
+            do { try await ensureMinimuxerReady() } catch { return false }
+        }
 
         self.lastAutoRun = Date()
         await self.update(apps, presentingViewController: presentingViewController, automatic: true)

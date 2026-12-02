@@ -144,8 +144,19 @@ final class PipelineRunner: Sendable
         }
         
         /* Minimuxer Readiness Check */
+        // MochiLoad: installs signed with the paid certificate don't use the pairing connection (Feather-style).
+        let mochiNoConnectionNeeded = operations.allSatisfy { operation in
+            switch operation {
+            case .install, .update, .reinstall, .resign:
+                return MochiPaidCertificate.installsWithoutComputer(operation.bundleIdentifier)
+            default:
+                return false
+            }
+        }
         do {
-            try await ensureMinimuxerReady()
+            if !mochiNoConnectionNeeded {
+                try await ensureMinimuxerReady()
+            }
         } catch let opError as OperationError {
             group.error = opError
             for operation in operations {

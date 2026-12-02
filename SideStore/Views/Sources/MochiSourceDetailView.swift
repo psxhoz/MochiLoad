@@ -244,15 +244,19 @@ struct MochiStoreAppRow: View
         let app = self.app
 
         Task { @MainActor in
-            do
+            // With a paid certificate, apps install Feather-style: no LocalDevVPN needed.
+            if !MochiPaidCertificate.installsWithoutComputer(app.bundleIdentifier)
             {
-                try await ensureMinimuxerReady()
-            }
-            catch
-            {
-                ToastView(text: NSLocalizedString("Turn on LocalDevVPN first", comment: ""),
-                          detailText: NSLocalizedString("Then tap the button again.", comment: "")).show(in: presenter)
-                return
+                do
+                {
+                    try await ensureMinimuxerReady()
+                }
+                catch
+                {
+                    ToastView(text: NSLocalizedString("Turn on LocalDevVPN first", comment: ""),
+                              detailText: NSLocalizedString("Then tap the button again.", comment: "")).show(in: presenter)
+                    return
+                }
             }
 
             do

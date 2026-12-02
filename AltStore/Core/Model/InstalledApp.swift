@@ -400,7 +400,7 @@ public extension InstalledApp
                                              sortedBy: [NSSortDescriptor(keyPath: \InstalledApp.expirationDate, ascending: true)],
                                              in: context)
         // MochiLoad: never refresh an older MochiLoad copy (it would just use up an App ID).
-        installedApps = installedApps.filter { !($0.bundleIdentifier.isAltStoreAppID || $0.resignedBundleIdentifier.isAltStoreAppID) }
+        installedApps = installedApps.filter { !$0.mochiIsOldCopy }
         
         if let altStoreApp = InstalledApp.fetchAltStore(in: context)
         {
@@ -441,7 +441,7 @@ public extension InstalledApp
         var installedApps = InstalledApp.all(satisfying: predicate,
                                              sortedBy: [NSSortDescriptor(keyPath: \InstalledApp.expirationDate, ascending: true)],
                                              in: context)
-        installedApps = installedApps.filter { !($0.bundleIdentifier.isAltStoreAppID || $0.resignedBundleIdentifier.isAltStoreAppID) }
+        installedApps = installedApps.filter { !$0.mochiIsOldCopy }
         
         if let altStoreApp = InstalledApp.fetchAltStore(in: context), altStoreApp.refreshedDate < date
         {

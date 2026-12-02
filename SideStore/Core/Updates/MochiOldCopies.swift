@@ -17,10 +17,31 @@ extension InstalledApp
         self.bundleIdentifier == StoreApp.altstoreAppID || self.resignedBundleIdentifier == Bundle.main.bundleIdentifier
     }
 
-    /// Another MochiLoad (not the running one).
+    /// Another MochiLoad (not the running one), or an Apple ID copy of an app that's now also
+    /// installed with the paid certificate.
     var mochiIsOldCopy: Bool {
         guard !self.mochiIsRunningCopy else { return false }
-        return self.bundleIdentifier.isAltStoreAppID || self.resignedBundleIdentifier.isAltStoreAppID
+        if self.bundleIdentifier.isAltStoreAppID || self.resignedBundleIdentifier.isAltStoreAppID { return true }
+        return self.mochiIsAppleIDLeftover
+    }
+
+    /// Signed with the Apple ID while a copy signed with the paid certificate is also installed.
+    var mochiIsAppleIDLeftover: Bool {
+        guard let context = self.managedObjectContext,
+              let paidSerial = MochiPaidCertificate.activeSerialNumber,
+              self.certificateSerialNumber != paidSerial
+        else { return false }
+        let predicate = NSPredicate(format: "%K == %@ AND %K != %@ AND %K == %@",
+                                    #keyPath(InstalledApp.bundleIdentifier), self.bundleIdentifier,
+                                    #keyPath(InstalledApp.resignedBundleIdentifier), self.resignedBundleIdentifier,
+                                    #keyPath(InstalledApp.certificateSerialNumber), paidSerial)
+        return InstalledApp.first(satisfying: predicate, in: context) != nil
+    }
+
+    /// Signed with the paid certificate.
+    var mochiIsOnPaidCertificate: Bool {
+        guard let paidSerial = MochiPaidCertificate.activeSerialNumber else { return false }
+        return self.certificateSerialNumber == paidSerial
     }
 }
 

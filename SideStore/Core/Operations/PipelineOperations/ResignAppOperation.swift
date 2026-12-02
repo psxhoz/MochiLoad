@@ -59,6 +59,17 @@ final class ResignAppOperation: BasePipelineOperation<InstallAppOperationContext
     static func mochiBundleID(for profile: ALTProvisioningProfile, requested: String) -> String
     {
         let pattern = profile.bundleIdentifier
+        if MochiPaidCertificate.isPaidProfile(profile), requested.hasPrefix(StoreApp.altstoreAppID)
+        {
+            // MochiLoad updating itself with the certificate it was installed with: keep the bundle ID
+            // the running MochiLoad has, so iPhone replaces it instead of adding a second MochiLoad.
+            let running = Bundle.Info.activeBundleIdentifier
+            if !running.isEmpty, running != StoreApp.altstoreAppID, !requested.hasPrefix(running)
+            {
+                return running + requested.dropFirst(StoreApp.altstoreAppID.count)
+            }
+            return requested
+        }
         if pattern.contains("*") || MochiPaidCertificate.isPaidProfile(profile)
         {
             return requested

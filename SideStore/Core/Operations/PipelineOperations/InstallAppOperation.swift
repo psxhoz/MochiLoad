@@ -179,13 +179,20 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
         
         self.setProgress(30)
         
-        // Self-reinstall background suspension
-        if isSelfReinstall {
+        let installsWithoutComputer = self.context.mochiInstallsWithoutComputer && self.context.ipaURL != nil
+        
+        // Self-reinstall background suspension (not when MochiLoad serves the app itself: it must stay awake)
+        if isSelfReinstall && !installsWithoutComputer {
             self.handleSelfReinstallation(for: installedApp)
         }
         
         // Phase 2: App installation
-        if UserDefaults.standard.preferResignedIPA {
+        if installsWithoutComputer, let ipaURL = self.context.ipaURL {
+            try await self.mochiInstallWithoutComputer(ipaURL: ipaURL,
+                                                       bundleID: bundleID,
+                                                       resignedAppBundle: resignedAppBundle,
+                                                       isMochiLoadItself: isSelfReinstall || resignedAppBundle.isAltStoreApp)
+        } else if UserDefaults.standard.preferResignedIPA {
             try await installIPA(bundleID)
         } else {
             try await installAppBundle(bundleID, appName: resignedAppBundle.fileURL.lastPathComponent)
@@ -204,6 +211,29 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
         return installedApp
     }
     
+    /// MochiLoad: Feather-style install for apps signed with the paid certificate. If the internet
+    /// helper can't be reached but the pairing connection works, installs the usual way instead.
+    private func mochiInstallWithoutComputer(ipaURL: URL, bundleID: String, resignedAppBundle: ALTApplication, isMochiLoadItself: Bool) async throws {
+        do {
+            try await MochiOTAInstaller.install(ipaURL: ipaURL,
+                                                bundleIdentifier: resignedAppBundle.bundleIdentifier,
+                                                name: resignedAppBundle.name,
+                                                version: resignedAppBundle.version,
+                                                isMochiLoadItself: isMochiLoadItself)
+        } catch let error as MochiOTAError {
+            switch error {
+            case .manifestUnavailable, .serverFailed, .couldNotOpen:
+                guard case .success = await isMinimuxerReady() else { throw error }
+                self.debugLog("[InstallAppOperation] Installing without a computer failed (\(error)); using the pairing connection instead.")
+                let rawBytes = try Data(contentsOf: ipaURL, options: .mappedIfSafe)
+                try await sendIpaAfc(bundleID, rawBytes)
+                try await installIPA(bundleID)
+            case .notConfirmed, .interrupted:
+                throw error
+            }
+        }
+    }
+
     private static func isDifferentSideStoreContainer(_ installedApp: InstalledApp, _ resignedAppBundle: ALTApplication) -> Bool {
         return ((installedApp.bundleIdentifier == StoreApp.altstoreAppID) || resignedAppBundle.isAltStoreApp) &&
                 (resignedAppBundle.bundleIdentifier != installedApp.resignedBundleIdentifier)

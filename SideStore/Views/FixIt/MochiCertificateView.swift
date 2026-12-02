@@ -147,6 +147,7 @@ struct MochiCertificateView: View
     @State private var confirmRemove = false
     @State private var showAddAgain = false
     @State private var confetti = 0
+    @State private var refreshTick = 0
 
     var body: some View {
         ZStack {
@@ -156,7 +157,7 @@ struct MochiCertificateView: View
                 VStack(alignment: .leading, spacing: 18) {
                     self.statusCard.mochiAppear(delay: 0.02)
 
-                    if self.summary == nil || self.showAddAgain
+                    if self.summary == nil || self.showAddAgain || MochiPaidCertificate.readiness == .missingKey
                     {
                         Text(self.summary == nil ? NSLocalizedString("Add a certificate", comment: "") : NSLocalizedString("Use a different certificate", comment: ""))
                             .mochiSectionLabel()
@@ -226,7 +227,9 @@ struct MochiCertificateView: View
             VStack(alignment: .leading, spacing: 4) {
                 if let summary = self.summary
                 {
-                    Text(self.isEnabled && summary.expirationDate > Date()
+                    Text(MochiPaidCertificate.readiness == .missingKey
+                         ? NSLocalizedString("Add your certificate again", comment: "")
+                         : self.isEnabled && summary.expirationDate > Date()
                          ? NSLocalizedString("Signing with your certificate", comment: "")
                          : (summary.expirationDate <= Date()
                             ? NSLocalizedString("Certificate expired", comment: "")
@@ -328,12 +331,31 @@ struct MochiCertificateView: View
             }
             .tint(Color.accentColor)
 
+            self.readinessRow
+
+            let toMove = MochiCertificateMigration.appsToMove().count
             SwiftUI.Button {
-                NotificationCenter.default.post(name: .mochiRefreshAllApps, object: nil)
+                MochiCertificateMigration.moveAll(presenter: UIApplication.shared.topViewController())
             } label: {
-                Label(NSLocalizedString("Re-sign My Apps Now", comment: ""), systemImage: "arrow.clockwise")
+                Label(toMove == 0
+                      ? NSLocalizedString("All your apps use it", comment: "")
+                      : String(format: NSLocalizedString("Move %d App(s) to My Certificate", comment: ""), toMove),
+                      systemImage: toMove == 0 ? "checkmark.circle" : "arrow.right.circle")
             }
             .buttonStyle(MochiSecondaryButtonStyle())
+            .disabled(toMove == 0)
+
+            Toggle(isOn: Binding(get: { MochiOTAInstaller.isEnabled }, set: { MochiOTAInstaller.isEnabled = $0; MochiHaptics.select(); self.refreshTick &+= 1 })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(NSLocalizedString("Install without a computer", comment: ""))
+                        .font(.mochiBody(15, .semibold))
+                        .foregroundColor(MochiColors.text)
+                    Text(NSLocalizedString("Like Feather: tap Install on the pop-up. No LocalDevVPN or pairing needed.", comment: ""))
+                        .font(.mochiBody(13))
+                        .foregroundColor(MochiColors.mutedText)
+                }
+            }
+            .tint(Color.accentColor)
 
             if !self.showAddAgain
             {
@@ -360,11 +382,34 @@ struct MochiCertificateView: View
         .mochiGlass(cornerRadius: 22)
     }
 
+    private var readinessRow: some View {
+        let readiness = MochiPaidCertificate.readiness
+        let (icon, color, text): (String, Color, String) = {
+            switch readiness
+            {
+            case .ready: return ("checkmark.circle.fill", MochiColors.ok, NSLocalizedString("Ready: new installs and updates are signed with it.", comment: ""))
+            case .turnedOff: return ("pause.circle.fill", MochiColors.warning, NSLocalizedString("Turned off: apps use your Apple ID.", comment: ""))
+            case .expired: return ("xmark.circle.fill", MochiColors.error, NSLocalizedString("Expired: add a new certificate.", comment: ""))
+            case .missingKey: return ("exclamationmark.triangle.fill", MochiColors.warning, NSLocalizedString("MochiLoad lost the certificate's key. Add the zip again.", comment: ""))
+            case .none: return ("circle", MochiColors.mutedText, "")
+            }
+        }()
+        return HStack(alignment: .top, spacing: 8) {
+            Image(systemName: icon).foregroundColor(color)
+            Text(text)
+                .font(.mochiBody(13, .semibold))
+                .foregroundColor(MochiColors.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .id(self.refreshTick)
+    }
+
     private var infoCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             self.infoRow("calendar", NSLocalizedString("Apps last until the certificate expires, not just 7 days.", comment: ""))
             self.infoRow("square.stack.3d.up", NSLocalizedString("No 3-app limit.", comment: ""))
-            self.infoRow("arrow.clockwise", NSLocalizedString("After you add it, MochiLoad re-signs your apps with it by itself.", comment: ""))
+            self.infoRow("arrow.clockwise", NSLocalizedString("After you add it, MochiLoad moves your apps onto it by itself (one Install pop-up per app).", comment: ""))
+            self.infoRow("hand.raised", NSLocalizedString("Apps signed with it never need \"Trust\" in Settings.", comment: ""))
             self.infoRow("bell", NSLocalizedString("You get a reminder before the certificate expires.", comment: ""))
             self.infoRow("exclamationmark.shield", NSLocalizedString("If Apple revokes the certificate, apps stop opening. Turn it off here and MochiLoad switches back to your Apple ID.", comment: ""))
             self.infoRow("lock", NSLocalizedString("The certificate stays on this iPhone, in its secure keychain.", comment: ""))
@@ -429,9 +474,9 @@ struct MochiCertificateView: View
                 MochiCertificateReminder.schedule()
                 NotificationCenter.default.post(name: .mochiCertificateChanged, object: nil)
 
-                // Smart: switch the apps over right away.
+                // Smart: move the apps that still use the Apple ID over right away.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                    NotificationCenter.default.post(name: .mochiRefreshAllApps, object: nil)
+                    MochiCertificateMigration.moveAll(presenter: UIApplication.shared.topViewController())
                 }
             }
             catch

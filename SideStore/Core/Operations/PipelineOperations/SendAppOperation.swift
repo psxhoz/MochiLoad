@@ -27,6 +27,13 @@ final class SendAppOperation: BasePipelineOperation<InstallAppOperationContext, 
             throw OperationError.invalidParameters("SendAppOperation.main: self.resignedAppBundle is nil")
         }
 
+        // MochiLoad: paid-certificate apps are handed to iPhone's installer directly (see InstallAppOperation).
+        if self.context.mochiInstallsWithoutComputer {
+            debugLog("[SendAppOperation] Installing without a computer: nothing to send over the pairing connection.")
+            self.setProgress(100)
+            return resignedAppBundle
+        }
+
         let bundleIdentifier = self.context.targetBundleIdentifier
         let appURL = resignedAppBundle.fileURL
         verboseLog("[SendAppOperation] AFC App Bundle `fileURL`: \(appURL.absoluteString)")
