@@ -2,8 +2,8 @@
 //  MochiCertificateView.swift
 //  MochiLoad
 //
-//  "Your Certificate": add a paid certificate (zip, or the .p12 + .mobileprovision files),
-//  see when it expires, turn it off, or remove it.
+//  "Your Certificate": add a paid certificate (zip, folder, or the .p12 + .mobileprovision files),
+//  see when it expires, turn it off, replace or remove it.
 //
 
 import SwiftUI
@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 extension Notification.Name
 {
     static let mochiCertificateFileReceived = Notification.Name("mochiCertificateFileReceived")
+    static let mochiCertificateChanged = Notification.Name("mochiCertificateChanged")
 }
 
 /// A certificate file opened into MochiLoad from Files or the share sheet, waiting for the
@@ -52,35 +53,100 @@ enum MochiCertificateInbox
     }
 }
 
-struct MochiCertificateView: View
+/// Reads picked files and adds the certificate, off the main thread.
+enum MochiCertificateImporter
 {
-    private enum PickMode { case files, folder }
-
-    @State private var summary = MochiPaidCertificate.summary
-    @State private var isEnabled = MochiPaidCertificate.isEnabled
-    @State private var showImporter = false
-    @State private var pickMode: PickMode = .files
-    @State private var password = ""
-    @State private var errorMessage: String?
-    @State private var isWorking = false
-    @State private var confirmRemove = false
-    @State private var confetti = 0
-
-    /// Files and folders can't be picked in the same picker: including .folder turns the whole picker
-    /// into folder-only mode (that's why the zip couldn't be chosen before).
-    private var importTypes: [UTType] {
-        switch self.pickMode
+    static var fileTypes: [UTType] {
+        var types: [UTType] = [.zip, .data]
+        for ext in ["p12", "pfx", "mobileprovision"]
         {
-        case .folder: return [.folder]
-        case .files:
-            var types: [UTType] = [.zip, .data]
-            for ext in ["p12", "pfx", "mobileprovision"]
+            if let type = UTType(filenameExtension: ext) { types.append(type) }
+        }
+        return types
+    }
+
+    static func importCertificate(from urls: [URL], typedPassword: String) async throws -> MochiPaidCertificate.Summary
+    {
+        let udid = await self.deviceUDID()
+
+        return try await Task.detached(priority: .userInitiated) { () throws -> MochiPaidCertificate.Summary in
+            var files: [MochiZip.Entry] = []
+            for url in urls
             {
-                if let type = UTType(filenameExtension: ext) { types.append(type) }
+                files.append(contentsOf: self.read(url))
             }
-            return types
+            debugLog("[MochiCertificateImporter] Read \(files.count) file(s) from \(urls.map { $0.lastPathComponent })")
+            guard !files.isEmpty else { throw MochiPaidCertificateError.unreadableFiles }
+            return try MochiPaidCertificate.add(files: files, typedPassword: typedPassword, deviceUDID: udid)
+        }.value
+    }
+
+    /// The picked item as in-memory files. Zips are opened later; folders are read whole.
+    private static func read(_ url: URL) -> [MochiZip.Entry]
+    {
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+
+        let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        var result: [MochiZip.Entry] = []
+        var coordinatorError: NSError?
+
+        // NSFileCoordinator makes iCloud Drive download the files first. A folder comes back zipped.
+        NSFileCoordinator().coordinate(readingItemAt: url, options: isFolder ? .forUploading : [], error: &coordinatorError) { readable in
+            guard let data = try? Data(contentsOf: readable) else { return }
+            if isFolder
+            {
+                if let entries = try? MochiZip.entries(in: data) { result = entries }
+            }
+            else
+            {
+                result = [MochiZip.Entry(path: url.lastPathComponent, data: data)]
+            }
+        }
+
+        if result.isEmpty, !isFolder, let data = try? Data(contentsOf: url)
+        {
+            result = [MochiZip.Entry(path: url.lastPathComponent, data: data)]
+        }
+        if let coordinatorError { debugLog("[MochiCertificateImporter] Coordinator: \(coordinatorError)") }
+        return result
+    }
+
+    /// The iPhone's ID (to check the certificate was made for it). Never waits more than a few seconds.
+    private static func deviceUDID() async -> String?
+    {
+        if let cached = Keychain.shared.deviceUDID, !cached.isEmpty { return cached }
+
+        final class Once: @unchecked Sendable
+        {
+            private let lock = NSLock()
+            private var done = false
+            func claim() -> Bool { self.lock.lock(); defer { self.lock.unlock() }; if self.done { return false }; self.done = true; return true }
+        }
+        let once = Once()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
+            Task.detached {
+                let udid = try? await fetchUDID()
+                if once.claim() { continuation.resume(returning: udid) }
+            }
+            Task.detached {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                if once.claim() { continuation.resume(returning: nil) }
+            }
         }
     }
+}
+
+struct MochiCertificateView: View
+{
+    @State private var summary = MochiPaidCertificate.summary
+    @State private var isEnabled = MochiPaidCertificate.isEnabled
+    @State private var password = ""
+    @State private var problem: String?
+    @State private var isWorking = false
+    @State private var confirmRemove = false
+    @State private var showAddAgain = false
+    @State private var confetti = 0
 
     var body: some View {
         ZStack {
@@ -90,12 +156,14 @@ struct MochiCertificateView: View
                 VStack(alignment: .leading, spacing: 18) {
                     self.statusCard.mochiAppear(delay: 0.02)
 
-                    if self.summary == nil
+                    if self.summary == nil || self.showAddAgain
                     {
-                        Text(NSLocalizedString("Add a certificate", comment: "")).mochiSectionLabel()
+                        Text(self.summary == nil ? NSLocalizedString("Add a certificate", comment: "") : NSLocalizedString("Use a different certificate", comment: ""))
+                            .mochiSectionLabel()
                         self.addCard.mochiAppear(delay: 0.08)
                     }
-                    else
+
+                    if self.summary != nil
                     {
                         Text(NSLocalizedString("Options", comment: "")).mochiSectionLabel()
                         self.optionsCard.mochiAppear(delay: 0.08)
@@ -107,26 +175,23 @@ struct MochiCertificateView: View
                 .padding(20)
             }
 
+            if self.isWorking
+            {
+                self.workingOverlay
+            }
+
             MochiConfetti(trigger: self.confetti).ignoresSafeArea()
         }
         .navigationTitle(NSLocalizedString("Your Certificate", comment: ""))
         .environment(\.colorScheme, .dark)
-        .fileImporter(isPresented: self.$showImporter, allowedContentTypes: self.importTypes, allowsMultipleSelection: self.pickMode == .files) { result in
-            self.handleImport(result)
-        }
         .onAppear { self.importFromInbox() }
         .onReceive(NotificationCenter.default.publisher(for: .mochiCertificateFileReceived)) { _ in self.importFromInbox() }
-        .alert(NSLocalizedString("Couldn't add the certificate", comment: ""),
-               isPresented: Binding(get: { self.errorMessage != nil }, set: { if !$0 { self.errorMessage = nil } })) {
-            SwiftUI.Button(NSLocalizedString("OK", comment: ""), role: .cancel) {}
-        } message: {
-            Text(self.errorMessage ?? "")
-        }
         .confirmationDialog(NSLocalizedString("Remove this certificate?", comment: ""), isPresented: self.$confirmRemove, titleVisibility: .visible) {
             SwiftUI.Button(NSLocalizedString("Remove", comment: ""), role: .destructive) {
                 MochiPaidCertificate.remove()
                 withAnimation { self.summary = nil }
                 MochiHaptics.warning()
+                NotificationCenter.default.post(name: .mochiCertificateChanged, object: nil)
             }
         } message: {
             Text(NSLocalizedString("Your apps go back to your free Apple ID the next time they refresh.", comment: ""))
@@ -134,6 +199,21 @@ struct MochiCertificateView: View
     }
 
     // MARK: - Cards
+
+    private var workingOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+            VStack(spacing: 14) {
+                ProgressView().scaleEffect(1.4).tint(MochiColors.lavender)
+                Text(NSLocalizedString("Adding your certificate…", comment: ""))
+                    .font(.mochiBody(16, .semibold))
+                    .foregroundColor(MochiColors.text)
+            }
+            .padding(28)
+            .mochiGlass(cornerRadius: 24)
+        }
+        .transition(.opacity)
+    }
 
     private var statusCard: some View {
         HStack(spacing: 16) {
@@ -157,6 +237,13 @@ struct MochiCertificateView: View
                                 DateFormatter.localizedString(from: summary.expirationDate, dateStyle: .medium, timeStyle: .none)))
                         .font(.mochiBody(15))
                         .foregroundColor(summary.expirationDate <= Date() ? MochiColors.warning : MochiColors.mutedText)
+                    let days = Calendar.current.dateComponents([.day], from: Date(), to: summary.expirationDate).day ?? 0
+                    if days >= 0 && days <= 30
+                    {
+                        Text(String(format: NSLocalizedString("%d days left", comment: ""), days))
+                            .font(.mochiBody(13, .semibold))
+                            .foregroundColor(MochiColors.warning)
+                    }
                 }
                 else
                 {
@@ -181,6 +268,20 @@ struct MochiCertificateView: View
                 .foregroundColor(MochiColors.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
 
+            if let problem = self.problem
+            {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundColor(MochiColors.warning)
+                    Text(problem)
+                        .font(.mochiBody(14))
+                        .foregroundColor(MochiColors.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MochiColors.warning.opacity(0.14)))
+            }
+
             SecureField(NSLocalizedString("Password (only if there's no password file)", comment: ""), text: self.$password)
                 .textContentType(.password)
                 .padding(12)
@@ -188,26 +289,16 @@ struct MochiCertificateView: View
                 .foregroundColor(MochiColors.text)
 
             SwiftUI.Button {
-                MochiHaptics.tap()
-                self.pickMode = .files
-                self.showImporter = true
+                self.pick(folder: false)
             } label: {
-                if self.isWorking
-                {
-                    ProgressView().tint(MochiColors.ink)
-                }
-                else
-                {
-                    Label(NSLocalizedString("Choose Zip or Files", comment: ""), systemImage: "doc.zipper")
-                }
+                Label(NSLocalizedString("Choose Zip or Files", comment: ""), systemImage: "doc.zipper")
             }
             .buttonStyle(MochiPrimaryButtonStyle(isEnabled: !self.isWorking))
             .disabled(self.isWorking)
+            .accessibilityIdentifier("mochi.certificate.chooseFiles")
 
             SwiftUI.Button {
-                MochiHaptics.tap()
-                self.pickMode = .folder
-                self.showImporter = true
+                self.pick(folder: true)
             } label: {
                 Label(NSLocalizedString("Choose a Folder", comment: ""), systemImage: "folder")
             }
@@ -224,6 +315,7 @@ struct MochiCertificateView: View
                 MochiPaidCertificate.isEnabled = newValue
                 self.isEnabled = newValue
                 MochiHaptics.select()
+                NotificationCenter.default.post(name: .mochiCertificateChanged, object: nil)
             })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(NSLocalizedString("Use it for my apps", comment: ""))
@@ -242,6 +334,16 @@ struct MochiCertificateView: View
                 Label(NSLocalizedString("Re-sign My Apps Now", comment: ""), systemImage: "arrow.clockwise")
             }
             .buttonStyle(MochiSecondaryButtonStyle())
+
+            if !self.showAddAgain
+            {
+                SwiftUI.Button {
+                    withAnimation { self.showAddAgain = true }
+                } label: {
+                    Label(NSLocalizedString("Use a Different Certificate", comment: ""), systemImage: "arrow.triangle.2.circlepath")
+                }
+                .buttonStyle(MochiSecondaryButtonStyle())
+            }
 
             SwiftUI.Button(role: .destructive) {
                 self.confirmRemove = true
@@ -262,7 +364,8 @@ struct MochiCertificateView: View
         VStack(alignment: .leading, spacing: 10) {
             self.infoRow("calendar", NSLocalizedString("Apps last until the certificate expires, not just 7 days.", comment: ""))
             self.infoRow("square.stack.3d.up", NSLocalizedString("No 3-app limit.", comment: ""))
-            self.infoRow("cat", NSLocalizedString("MochiLoad itself stays on your Apple ID so it can keep updating itself.", comment: ""))
+            self.infoRow("arrow.clockwise", NSLocalizedString("After you add it, MochiLoad re-signs your apps with it by itself.", comment: ""))
+            self.infoRow("bell", NSLocalizedString("You get a reminder before the certificate expires.", comment: ""))
             self.infoRow("exclamationmark.shield", NSLocalizedString("If Apple revokes the certificate, apps stop opening. Turn it off here and MochiLoad switches back to your Apple ID.", comment: ""))
             self.infoRow("lock", NSLocalizedString("The certificate stays on this iPhone, in its secure keychain.", comment: ""))
         }
@@ -284,15 +387,14 @@ struct MochiCertificateView: View
 
     // MARK: - Import
 
-    private func handleImport(_ result: Result<[URL], Error>)
+    private func pick(folder: Bool)
     {
-        switch result
-        {
-        case .failure(let error):
-            self.errorMessage = error.localizedDescription
-        case .success(let urls):
+        MochiHaptics.tap()
+        self.problem = nil
+        let types = folder ? [UTType.folder] : MochiCertificateImporter.fileTypes
+        MochiDocumentPicker.present(types: types, allowsMultipleSelection: !folder) { urls in
             guard !urls.isEmpty else { return }
-            self.importCertificate(from: urls, securityScoped: true)
+            self.importCertificate(from: urls)
         }
     }
 
@@ -300,73 +402,49 @@ struct MochiCertificateView: View
     {
         guard let url = MochiCertificateInbox.pendingURL, !self.isWorking else { return }
         MochiCertificateInbox.pendingURL = nil
-        self.importCertificate(from: [url], securityScoped: false)
+        self.importCertificate(from: [url]) {
+            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+        }
     }
 
-    private func importCertificate(from urls: [URL], securityScoped: Bool)
+    private func importCertificate(from urls: [URL], cleanup: (() -> Void)? = nil)
     {
-        self.isWorking = true
+        withAnimation { self.isWorking = true }
         let typedPassword = self.password
 
-        Task {
-            // Copy what was picked into one folder we own (picked files can't be read later).
-            // Reading through NSFileCoordinator makes iCloud Drive download the files first, and a
-            // picked folder comes back as one zip with everything inside it.
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("MochiCertPick-\(UUID().uuidString)", isDirectory: true)
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            defer { try? FileManager.default.removeItem(at: folder) }
-
-            var copied: [URL] = []
-            for url in urls
-            {
-                let didAccess = securityScoped && url.startAccessingSecurityScopedResource()
-                defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-
-                let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-                var coordinatorError: NSError?
-                NSFileCoordinator().coordinate(readingItemAt: url, options: isFolder ? .forUploading : [], error: &coordinatorError) { readableURL in
-                    var name = url.lastPathComponent
-                    if isFolder { name += ".zip" }
-                    let destination = folder.appendingPathComponent(name)
-                    try? FileManager.default.removeItem(at: destination)
-                    if (try? FileManager.default.copyItem(at: readableURL, to: destination)) != nil { copied.append(destination) }
-                }
-            }
-
-            let udid = try? await fetchUDID()
-
+        Task { @MainActor in
+            defer { cleanup?() }
             do
             {
-                guard !copied.isEmpty else { throw MochiPaidCertificateError.unreadableFiles }
-                let summary: MochiPaidCertificate.Summary
-                if copied.count == 1, copied[0].pathExtension.lowercased() == "zip"
-                {
-                    summary = try MochiPaidCertificate.add(zipURL: copied[0], typedPassword: typedPassword, deviceUDID: udid)
-                }
-                else
-                {
-                    summary = try MochiPaidCertificate.add(folderURL: folder, typedPassword: typedPassword, deviceUDID: udid)
-                }
-                await MainActor.run {
-                    withAnimation(.spring()) {
-                        self.summary = summary
-                        self.isEnabled = true
-                    }
+                let summary = try await MochiCertificateImporter.importCertificate(from: urls, typedPassword: typedPassword)
+                withAnimation(.spring()) {
+                    self.summary = summary
+                    self.isEnabled = true
                     self.isWorking = false
-                    self.password = ""
-                    self.confetti += 1
-                    MochiHaptics.success()
+                    self.showAddAgain = false
+                }
+                self.password = ""
+                self.confetti += 1
+                MochiHaptics.success()
+                MochiCertificateReminder.schedule()
+                NotificationCenter.default.post(name: .mochiCertificateChanged, object: nil)
+
+                // Smart: switch the apps over right away.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    NotificationCenter.default.post(name: .mochiRefreshAllApps, object: nil)
                 }
             }
             catch
             {
-                await MainActor.run {
+                debugLog("[MochiCertificateView] Import failed: \(error)")
+                withAnimation {
                     self.isWorking = false
-                    self.errorMessage = error.localizedDescription
-                    MochiHaptics.warning()
+                    self.problem = error.localizedDescription
                 }
+                MochiHaptics.warning()
+                UIApplication.shared.mochiShowAlert(title: NSLocalizedString("Couldn't add the certificate", comment: ""),
+                                                    message: error.localizedDescription)
             }
-            if !securityScoped { urls.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
         }
     }
 }

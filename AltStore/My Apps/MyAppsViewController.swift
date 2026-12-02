@@ -998,6 +998,26 @@ private extension MyAppsViewController
     
     func sideloadApp(at url: URL, completion: @escaping (Result<Void, Error>) -> Void)
     {
+        // MochiLoad: installing MochiLoad's own .ipa would make a second MochiLoad. It updates itself instead.
+        guard url.isFileURL else { return self.mochiSideloadApp(at: url, completion: completion) }
+        Task { @MainActor in
+            if let info = try? await MochiIPAPeek.info(forLocalFile: url), info.bundleIdentifier.isAltStoreAppID
+            {
+                self.pendingImportURL = nil
+                let alert = UIAlertController(title: NSLocalizedString("That's MochiLoad itself", comment: ""),
+                                              message: NSLocalizedString("MochiLoad updates itself automatically. Installing its .ipa here would only make a second MochiLoad.", comment: ""),
+                                              preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default))
+                self.present(alert, animated: true)
+                completion(.failure(CancellationError()))
+                return
+            }
+            self.mochiSideloadApp(at: url, completion: completion)
+        }
+    }
+
+    private func mochiSideloadApp(at url: URL, completion: @escaping (Result<Void, Error>) -> Void)
+    {
         self.pendingImportURL = nil
         self.navigationItem.leftBarButtonItem?.isIndicatingActivity = true
         
@@ -2076,6 +2096,15 @@ extension MyAppsViewController
 {
     private func contextMenu(for installedApp: InstalledApp) -> UIMenu
     {
+        // MochiLoad: another (older) MochiLoad copy only offers to be deleted.
+        if installedApp.mochiIsOldCopy
+        {
+            let deleteCopy = UIAction(title: NSLocalizedString("Delete Old Copy", comment: ""), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+                Task { @MainActor in await MochiOldCopies.delete(installedApp, presenter: self) }
+            }
+            return UIMenu(title: NSLocalizedString("This is an older MochiLoad. Keep the one that opens.", comment: ""), children: [deleteCopy])
+        }
+
         var actions = [UIMenuElement]()
         
         let openAction = UIAction(title: NSLocalizedString("Open", comment: ""), image: UIImage(systemName: "arrow.up.forward.app")) { (action) in

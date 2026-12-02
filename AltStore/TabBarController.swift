@@ -132,6 +132,7 @@ final class TabBarController: UITabBarController
         if isFirstAppearance
         {
             Task { @MainActor in await MochiSources.setUpIfNeeded() }
+            MochiCertificateReminder.schedule()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                 self.mochiAppDidBecomeActive(Notification(name: UIApplication.didBecomeActiveNotification))
             }

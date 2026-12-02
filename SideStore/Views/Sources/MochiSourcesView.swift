@@ -147,7 +147,6 @@ struct MochiSourcesView: View
     @ObservedObject private var appUpdater = MochiAppUpdater.shared
 
     @State private var showAdd = false
-    @State private var showImporter = false
     @State private var isRefreshing = false
     @State private var tick = 0
     @State private var toDelete: Source?
@@ -225,7 +224,7 @@ struct MochiSourcesView: View
 
                 SwiftUI.Button {
                     MochiHaptics.tap()
-                    self.showImporter = true
+                    self.pickIPA()
                 } label: {
                     self.actionRow(icon: "square.and.arrow.down.fill", color: MochiColors.pink,
                                    title: NSLocalizedString("Import an App", comment: ""),
@@ -244,7 +243,7 @@ struct MochiSourcesView: View
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
                     SwiftUI.Button { self.showAdd = true } label: { Label(NSLocalizedString("Add a Source", comment: ""), systemImage: "plus") }
-                    SwiftUI.Button { self.showImporter = true } label: { Label(NSLocalizedString("Import an App (.ipa)", comment: ""), systemImage: "square.and.arrow.down") }
+                    SwiftUI.Button { self.pickIPA() } label: { Label(NSLocalizedString("Import an App (.ipa)", comment: ""), systemImage: "square.and.arrow.down") }
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 22, weight: .semibold))
@@ -258,9 +257,6 @@ struct MochiSourcesView: View
                 self.message = String(format: NSLocalizedString("Added %@", comment: ""), name)
             }
             .onDisappear { MochiSourcesTab.pendingSourceURL = nil }
-        }
-        .fileImporter(isPresented: self.$showImporter, allowedContentTypes: Self.ipaTypes, allowsMultipleSelection: false) { result in
-            self.importIPA(result)
         }
         .confirmationDialog(String(format: NSLocalizedString("Delete “%@”?", comment: ""), self.toDelete?.name ?? ""),
                             isPresented: Binding(get: { self.toDelete != nil }, set: { if !$0 { self.toDelete = nil } }),
@@ -378,32 +374,20 @@ struct MochiSourcesView: View
         return types.isEmpty ? [.data] : types
     }
 
-    private func importIPA(_ result: Result<[URL], Error>)
+    private func pickIPA()
     {
-        guard case .success(let urls) = result, let url = urls.first else { return }
-        let didAccess = url.startAccessingSecurityScopedResource()
-        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-
-        let folder = FileManager.default.uniqueTemporaryURL()
-        let copy = folder.appendingPathComponent(url.lastPathComponent)
-        do
-        {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            var coordinatorError: NSError?
-            var copyError: Error?
-            NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinatorError) { readable in
-                do { try FileManager.default.copyItem(at: readable, to: copy) } catch { copyError = error }
-            }
-            if let error = coordinatorError ?? copyError { throw error }
+        MochiDocumentPicker.present(types: Self.ipaTypes, allowsMultipleSelection: false) { urls in
+            guard let url = urls.first else { return }
+            Task { @MainActor in await self.importIPA(url) }
         }
-        catch
-        {
-            self.message = NSLocalizedString("MochiLoad couldn't read that file. Try saving it to On My iPhone first.", comment: "")
-            return
-        }
+    }
 
+    /// The picker hands over a copy MochiLoad owns; it goes to My Apps to be installed
+    /// (My Apps also stops MochiLoad's own .ipa from becoming a second MochiLoad).
+    private func importIPA(_ url: URL) async
+    {
         NotificationCenter.default.post(name: AppDelegate.importAppDeepLinkNotification, object: nil,
-                                        userInfo: [AppDelegate.importAppDeepLinkURLKey: copy])
+                                        userInfo: [AppDelegate.importAppDeepLinkURLKey: url])
     }
 }
 

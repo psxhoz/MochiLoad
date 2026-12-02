@@ -25,15 +25,17 @@ final class UninstallAppOperation: BasePipelineOperation<InstallAppOperationCont
         
         
         let bundleID = await installedApp.managedObjectContext?.perform { installedApp.bundleIdentifier }
-        if bundleID?.isAltStoreAppID == true {
-            throw OperationError.invalidParameters("MochiLoad can't delete itself.")
-        }
         
         let resignedBundleIdentifier = await installedApp.managedObjectContext?.perform {
             self.resignedBundleIdentifier(for: installedApp)
         }
         guard let resignedBundleIdentifier else {
             throw OperationError.invalidParameters("UninstallAppOperation: installedApp.managedObjectContext is nil")
+        }
+        
+        // MochiLoad can't delete the copy that's running, but an older MochiLoad copy can go.
+        if bundleID == StoreApp.altstoreAppID || resignedBundleIdentifier == Bundle.main.bundleIdentifier {
+            throw OperationError.invalidParameters("MochiLoad can't delete itself.")
         }
         
         // send uninstall payload to device

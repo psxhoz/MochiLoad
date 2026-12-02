@@ -45,7 +45,7 @@ enum ExpiryReminderScheduler
 
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
         let entries: [Entry] = await context.performAsync {
-            InstalledApp.fetchActiveApps(in: context).map { app in
+            InstalledApp.fetchActiveApps(in: context).filter { !$0.mochiIsOldCopy }.map { app in
                 let isSelf = (app.bundleIdentifier == StoreApp.altstoreAppID)
                 return Entry(bundleID: app.bundleIdentifier,
                              name: isSelf ? "MochiLoad" : app.name,

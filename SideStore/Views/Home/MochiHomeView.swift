@@ -89,6 +89,9 @@ final class MochiHomeViewModel: ObservableObject
     @Published var apps: [MochiHomeApp] = []
     /// App icons by bundle ID, loaded once.
     @Published var icons: [String: UIImage] = [:]
+    /// Other MochiLoad copies on this iPhone (names), to offer deleting them.
+    @Published var oldCopyCount = 0
+    @Published var certificate: MochiPaidCertificate.Summary?
 
     private var connectionTask: Task<Void, Never>?
 
@@ -111,7 +114,10 @@ final class MochiHomeViewModel: ObservableObject
             MochiSelfUpdater.shared.reloadAvailableVersion()
             MochiAppUpdater.shared.reload()
 
-            let installedApps = InstalledApp.fetchActiveApps(in: context)
+            let allActive = InstalledApp.fetchActiveApps(in: context)
+            self.oldCopyCount = MochiOldCopies.all(in: context).count
+            self.certificate = MochiPaidCertificate.isEnabled ? MochiPaidCertificate.summary : nil
+            let installedApps = allActive.filter { !$0.mochiIsOldCopy }
             self.apps = installedApps
                 .map { MochiHomeApp(id: $0.bundleIdentifier, name: $0.name, refreshedDate: $0.refreshedDate, expirationDate: $0.expirationDate) }
                 .sorted { $0.expirationDate < $1.expirationDate }
@@ -204,6 +210,18 @@ struct MochiHomeView: View
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
 
+                    if self.model.oldCopyCount > 0
+                    {
+                        self.oldCopiesCard
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+
+                    if let certificate = self.model.certificate
+                    {
+                        self.certificateCard(certificate)
+                            .mochiAppear(delay: 0.07)
+                    }
+
                     self.fixItButton
                         .mochiAppear(delay: 0.09)
 
@@ -241,12 +259,15 @@ struct MochiHomeView: View
         .navigationTitle(NSLocalizedString("Home", comment: ""))
         .environment(\.colorScheme, .dark)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: self.updater.availableVersion)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: self.model.oldCopyCount)
         .onAppear {
             self.model.reload()
             Task { await self.updater.checkForUpdate() }
         }
         .onReceive(self.timer) { _ in self.model.reload() }
         .onReceive(NotificationCenter.default.publisher(for: .mochiAccountChanged)) { _ in self.model.reload() }
+        .onReceive(NotificationCenter.default.publisher(for: .mochiOldCopiesChanged)) { _ in self.model.reload() }
+        .onReceive(NotificationCenter.default.publisher(for: .mochiCertificateChanged)) { _ in self.model.reload() }
         .onChange(of: self.scenePhase) { phase in
             if phase == .active { self.model.reload() }
         }
@@ -494,6 +515,80 @@ struct MochiHomeView: View
         }
         .padding(16)
         .mochiGlass(cornerRadius: 22)
+    }
+
+    private var oldCopiesCard: some View
+    {
+        HStack(spacing: 14) {
+            Image(systemName: "square.on.square.dashed")
+                .font(.mochiBody(19, .semibold))
+                .foregroundColor(MochiColors.warning)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(MochiColors.warning.opacity(0.16)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(NSLocalizedString("Old MochiLoad found", comment: ""))
+                    .font(.mochiTitle(16, .semibold))
+                    .foregroundColor(MochiColors.text)
+                Text(NSLocalizedString("You only need this one. Delete the old copy?", comment: ""))
+                    .font(.mochiBody(13))
+                    .foregroundColor(MochiColors.mutedText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            SwiftUI.Button {
+                MochiHaptics.tap()
+                Task { @MainActor in
+                    await MochiOldCopies.deleteAll(presenter: UIApplication.shared.topViewController())
+                    self.model.reload()
+                }
+            } label: {
+                Text(NSLocalizedString("Delete", comment: ""))
+                    .font(.mochiBody(14, .semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(MochiColors.warning))
+                    .foregroundColor(MochiColors.ink)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .mochiGlass(cornerRadius: 22)
+    }
+
+    private func certificateCard(_ certificate: MochiPaidCertificate.Summary) -> some View
+    {
+        let days = Calendar.current.dateComponents([.day], from: Date(), to: certificate.expirationDate).day ?? 0
+        let color = days < 0 ? MochiColors.error : (days <= 14 ? MochiColors.warning : MochiColors.ok)
+        return SwiftUI.Button {
+            MochiHaptics.tap()
+            NotificationCenter.default.post(name: .mochiOpenCertificate, object: nil)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: days < 0 ? "xmark.seal.fill" : "checkmark.seal.fill")
+                    .font(.mochiBody(17, .semibold))
+                    .foregroundColor(color)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(color.opacity(0.18)))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(days < 0 ? NSLocalizedString("Your certificate expired", comment: "") : NSLocalizedString("Signing with your certificate", comment: ""))
+                        .font(.mochiBody(15, .semibold))
+                        .foregroundColor(MochiColors.text)
+                    Text(days < 0
+                         ? NSLocalizedString("Tap to add a new one or turn it off.", comment: "")
+                         : String(format: NSLocalizedString("%@ · %d days left · no 7-day limit", comment: ""), certificate.teamName, days))
+                        .font(.mochiBody(13))
+                        .foregroundColor(MochiColors.mutedText)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.mochiBody(13, .semibold))
+                    .foregroundColor(MochiColors.mutedText)
+            }
+            .padding(14)
+            .mochiGlass(cornerRadius: 20)
+        }
+        .buttonStyle(.plain)
     }
 
     private var fixItButton: some View

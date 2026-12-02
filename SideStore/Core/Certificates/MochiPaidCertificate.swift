@@ -85,6 +85,7 @@ enum MochiPaidCertificate
                     ProfileManager.shared.setAssignedProfile(nil, for: bundleID)
                 }
             }
+            MochiCertificateReminder.schedule()
         }
     }
 
@@ -132,9 +133,10 @@ enum MochiPaidCertificate
     @discardableResult
     static func add(p12Data: Data, passwords: [String], profileData: Data, deviceUDID: String?) throws -> Summary
     {
-        // Try every candidate password (and no password).
+        // Try every candidate password, then no password and the usual defaults.
         var certificate: ALTCertificate?
-        for password in passwords + [""]
+        var tried = Set<String>()
+        for password in passwords + ["", "1234", "123456", "123", "0000", "password", "AppleP12.com"] where tried.insert(password).inserted
         {
             if let candidate = try? ALTCertificate(p12Data: p12Data, password: password)
             {
@@ -175,9 +177,19 @@ enum MochiPaidCertificate
     @discardableResult
     static func add(zipURL: URL, typedPassword: String?, deviceUDID: String?) throws -> Summary
     {
+        let data: Data
+        do { data = try Data(contentsOf: zipURL) }
+        catch { throw MochiPaidCertificateError.unreadableFiles }
+
+        if let entries = try? MochiZip.entries(in: data)
+        {
+            debugLog("[MochiPaidCertificate] Zip \(zipURL.lastPathComponent) has: \(entries.map { $0.path })")
+            return try self.add(files: entries, typedPassword: typedPassword, deviceUDID: deviceUDID)
+        }
+
+        // Fallback: SideSign's unzipper.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("MochiCertificate-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-
         do
         {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -185,20 +197,65 @@ enum MochiPaidCertificate
         }
         catch
         {
+            debugLog("[MochiPaidCertificate] Couldn't unzip \(zipURL.lastPathComponent): \(error)")
             throw MochiPaidCertificateError.unreadableZip
         }
-
         return try self.add(folderURL: folder, typedPassword: typedPassword, deviceUDID: deviceUDID)
     }
 
-    /// Finds the files in a folder (searching subfolders) and adds them. Zips inside the folder are
-    /// opened too. When there are several certificates or profiles (e.g. development + distribution),
-    /// every pair is tried and the first one that fits this iPhone wins.
+    /// Adds the files in a folder (searching subfolders; zips inside are opened too).
     @discardableResult
     static func add(folderURL: URL, typedPassword: String?, deviceUDID: String?) throws -> Summary
     {
-        var p12URLs: [URL] = []
-        var profileURLs: [URL] = []
+        var files: [MochiZip.Entry] = []
+        let enumerator = FileManager.default.enumerator(at: folderURL, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey], options: [])
+        while let url = enumerator?.nextObject() as? URL
+        {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+            if values?.isDirectory == true { continue }
+            if let size = values?.fileSize, size > 20_000_000 { continue } // certificates are tiny
+            guard let data = try? Data(contentsOf: url) else { continue }
+            let relative = url.path.replacingOccurrences(of: folderURL.path + "/", with: "")
+            files.append(MochiZip.Entry(path: relative, data: data))
+        }
+        debugLog("[MochiPaidCertificate] Folder \(folderURL.lastPathComponent) has: \(files.map { $0.path })")
+        return try self.add(files: files, typedPassword: typedPassword, deviceUDID: deviceUDID)
+    }
+
+    private enum Kind { case p12, profile, text, zip, other }
+
+    /// What a file is, by its name and, if that doesn't say, by what's inside it.
+    private static func kind(of file: MochiZip.Entry) -> Kind
+    {
+        let name = file.name
+        if name.hasPrefix(".") || file.path.contains("__MACOSX") { return .other }
+        switch file.pathExtension
+        {
+        case "p12", "pfx": return .p12
+        case "mobileprovision", "provisionprofile": return .profile
+        case "zip": return .zip
+        default: break
+        }
+
+        let head = [UInt8](file.data.prefix(4))
+        if head.count >= 4, head[0] == 0x50, head[1] == 0x4b, head[2] == 0x03, head[3] == 0x04 { return .zip }
+        if file.data.count < 200_000, let text = String(data: file.data, encoding: .isoLatin1),
+           text.contains("<key>DeveloperCertificates</key>") { return .profile }
+        // A PKCS#12 file is binary DER: SEQUENCE, then version 3.
+        if head.count >= 2, head[0] == 0x30, (head[1] == 0x82 || head[1] == 0x83 || head[1] == 0x80),
+           file.data.count > 500, file.data.count < 200_000, self.text(from: file.data) == nil { return .p12 }
+        if file.data.count < 4096, self.text(from: file.data) != nil { return .text }
+        return .other
+    }
+
+    /// The core: finds the certificate, profile and password among the files and adds them.
+    /// When there are several certificates or profiles (e.g. development + distribution), every pair
+    /// is tried and the first one that fits this iPhone wins.
+    @discardableResult
+    static func add(files: [MochiZip.Entry], typedPassword: String?, deviceUDID: String?) throws -> Summary
+    {
+        var p12s: [MochiZip.Entry] = []
+        var profiles: [MochiZip.Entry] = []
         var passwords: [String] = []
         if let typedPassword
         {
@@ -207,79 +264,79 @@ enum MochiPaidCertificate
             if !trimmed.isEmpty && trimmed != typedPassword { passwords.append(trimmed) }
         }
 
-        var extracted: [URL] = []
-        defer { extracted.forEach { try? FileManager.default.removeItem(at: $0) } }
-
-        var folders = [folderURL]
-        while let folder = folders.popLast()
+        var queue = files
+        var depth = 0
+        while !queue.isEmpty && depth < 4
         {
-            let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-            while let url = enumerator?.nextObject() as? URL
+            var next: [MochiZip.Entry] = []
+            for file in queue
             {
-                if url.path.contains("__MACOSX") { continue }
-                if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { continue }
-                switch url.pathExtension.lowercased()
+                switch self.kind(of: file)
                 {
-                case "p12", "pfx": p12URLs.append(url)
-                case "mobileprovision", "provisionprofile": profileURLs.append(url)
-                case "zip":
-                    let inner = FileManager.default.temporaryDirectory.appendingPathComponent("MochiCertificate-\(UUID().uuidString)", isDirectory: true)
-                    if (try? FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)) != nil,
-                       (try? FileManager.default.unzipArchive(at: url, to: inner)) != nil
+                case .p12: p12s.append(file)
+                case .profile: profiles.append(file)
+                case .text:
+                    if let text = self.text(from: file.data) { passwords.append(contentsOf: self.passwordCandidates(in: text)) }
+                case .zip:
+                    if let inner = try? MochiZip.entries(in: file.data)
                     {
-                        extracted.append(inner)
-                        folders.append(inner)
+                        next.append(contentsOf: inner.map { MochiZip.Entry(path: file.path + "/" + $0.path, data: $0.data) })
                     }
-                case "txt", "", "text", "rtf", "pass", "password":
-                    if let text = self.readText(url) { passwords.append(contentsOf: self.passwordCandidates(in: text)) }
-                default: break
+                case .other: break
                 }
             }
+            queue = next
+            depth += 1
         }
 
-        guard !p12URLs.isEmpty else { throw MochiPaidCertificateError.noP12 }
-        guard !profileURLs.isEmpty else { throw MochiPaidCertificateError.noProfile }
+        debugLog("[MochiPaidCertificate] Found \(p12s.count) certificate(s), \(profiles.count) profile(s), \(passwords.count) password candidate(s).")
+        guard !p12s.isEmpty else { throw MochiPaidCertificateError.noP12 }
+        guard !profiles.isEmpty else { throw MochiPaidCertificateError.noProfile }
 
         // Distribution first (that's what sellers mean), then the rest.
-        func rank(_ url: URL) -> Int { url.path.lowercased().contains("dist") ? 0 : 1 }
-        p12URLs.sort { rank($0) < rank($1) }
-        profileURLs.sort { rank($0) < rank($1) }
+        func rank(_ file: MochiZip.Entry) -> Int { file.path.lowercased().contains("dist") ? 0 : 1 }
+        p12s.sort { rank($0) < rank($1) }
+        profiles.sort { rank($0) < rank($1) }
 
-        var firstError: Error?
-        for p12URL in p12URLs
+        var bestError: Error?
+        for p12 in p12s
         {
-            guard let p12Data = try? Data(contentsOf: p12URL) else { continue }
             // Prefer the profile next to the certificate.
-            let folder = p12URL.deletingLastPathComponent()
-            let ordered = profileURLs.filter { $0.deletingLastPathComponent() == folder } + profileURLs.filter { $0.deletingLastPathComponent() != folder }
-            for profileURL in ordered
+            let folder = (p12.path as NSString).deletingLastPathComponent
+            let ordered = profiles.filter { ($0.path as NSString).deletingLastPathComponent == folder }
+                        + profiles.filter { ($0.path as NSString).deletingLastPathComponent != folder }
+            for profile in ordered
             {
-                guard let profileData = try? Data(contentsOf: profileURL) else { continue }
                 do
                 {
-                    return try self.add(p12Data: p12Data, passwords: passwords, profileData: profileData, deviceUDID: deviceUDID)
+                    return try self.add(p12Data: p12.data, passwords: passwords, profileData: profile.data, deviceUDID: deviceUDID)
                 }
                 catch
                 {
+                    debugLog("[MochiPaidCertificate] \(p12.path) + \(profile.path): \(error)")
                     // "Doesn't match" is the least useful thing to report, so anything else wins.
                     var isMismatch = false
                     if case .doesNotMatch? = error as? MochiPaidCertificateError { isMismatch = true }
-                    if firstError == nil || !isMismatch { firstError = error }
+                    if bestError == nil || !isMismatch { bestError = error }
                 }
             }
         }
-        throw firstError ?? MochiPaidCertificateError.noP12
+        throw bestError ?? MochiPaidCertificateError.noP12
     }
 
-    /// Reads a small text file in whatever encoding it uses.
-    private static func readText(_ url: URL) -> String?
+    /// Small text in whatever encoding it uses (nil for binary data).
+    private static func text(from data: Data) -> String?
     {
-        guard let data = try? Data(contentsOf: url), !data.isEmpty, data.count < 4096 else { return nil }
-        for encoding in [String.Encoding.utf8, .utf16, .isoLatin1]
+        guard !data.isEmpty, data.count < 4096 else { return nil }
+        if data.contains(0) && String(data: data, encoding: .utf16) == nil { return nil }
+        for encoding in [String.Encoding.utf8, .utf16]
         {
             if let text = String(data: data, encoding: encoding)
             {
-                return text.replacingOccurrences(of: "\u{FEFF}", with: "")
+                let cleaned = text.replacingOccurrences(of: "\u{FEFF}", with: "")
+                // Mostly printable characters = text.
+                let printable = cleaned.unicodeScalars.filter { $0.properties.isAlphabetic || $0.properties.numericType != nil || " \t\r\n!@#$%^&*()-_=+[]{};:'\",.<>/?\\|`~".unicodeScalars.contains($0) }
+                if printable.count >= cleaned.unicodeScalars.count * 9 / 10 { return cleaned }
             }
         }
         return nil
@@ -322,5 +379,6 @@ enum MochiPaidCertificate
         }
         UserDefaults.standard.removeObject(forKey: profileKey)
         ProfileManager.shared.cleanupStaleAssignments()
+        MochiCertificateReminder.schedule()
     }
 }

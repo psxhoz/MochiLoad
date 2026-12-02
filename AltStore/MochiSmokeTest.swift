@@ -174,6 +174,40 @@ enum MochiSmokeTest
         }
         self.add("close add source") { self.closeEverything(tabs) }
 
+        // Certificate import, with test certificates the crash test script made (see make_test_certificate.py).
+        self.add("certificate import test") {
+            let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("MochiSmokeCert")
+            var items: [(String, URL)] = []
+            for name in ["legacy.zip", "modern.zip"]
+            {
+                let url = folder.appendingPathComponent(name)
+                if FileManager.default.fileExists(atPath: url.path) { items.append((name, url)) }
+            }
+            let picked = folder.appendingPathComponent("folder/certs_00008030-001", isDirectory: true)
+            if FileManager.default.fileExists(atPath: picked.path) { items.append(("folder", picked)) }
+            if items.isEmpty { self.log("cert test: no test certificates (skipped)") }
+
+            Task { @MainActor in
+                for (name, url) in items
+                {
+                    do
+                    {
+                        let summary = try await MochiCertificateImporter.importCertificate(from: [url], typedPassword: "")
+                        let active = MochiPaidCertificate.activeProfile != nil
+                        self.log("cert \(name): OK (\(summary.teamName), active: \(active))")
+                    }
+                    catch
+                    {
+                        self.log("cert \(name): FAILED \(error.localizedDescription) [\(error)]")
+                    }
+                    MochiPaidCertificate.remove()
+                }
+                self.log("cert test: finished")
+            }
+        }
+        self.add("wait for certificate test") {}
+        self.add("wait for certificate test (2)") {}
+
         self.add("open certificate screen") { NotificationCenter.default.post(name: .mochiOpenCertificate, object: nil) }
         self.add("scroll certificate screen") { self.scrollEverything(in: tabs.selectedViewController) }
         self.add("close certificate screen") { self.closeEverything(tabs) }

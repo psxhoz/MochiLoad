@@ -178,6 +178,20 @@ extension AppBannerView
             self.subtitleLabel.text = NSLocalizedString("Sideloaded", comment: "")
             self.accessibilityLabel = values.name
         }
+
+        // MochiLoad: tell an older MochiLoad copy apart from the one in use.
+        if let installedApp = app as? InstalledApp
+        {
+            if installedApp.mochiIsOldCopy
+            {
+                self.subtitleLabel.text = NSLocalizedString("Old copy · hold to delete", comment: "")
+                self.accessibilityLabel = String(format: NSLocalizedString("Old copy of %@", comment: ""), values.name)
+            }
+            else if installedApp.bundleIdentifier == StoreApp.altstoreAppID
+            {
+                self.subtitleLabel.text = NSLocalizedString("This one · in use", comment: "")
+            }
+        }
         self.buttonLabel.isHidden = true
         
         if let source = app.storeApp?.source, showSourceIcon

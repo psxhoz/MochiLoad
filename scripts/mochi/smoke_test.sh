@@ -85,6 +85,22 @@ done
 # Allow notifications etc. so permission pop-ups don't get in the way.
 xcrun simctl privacy "$DEVICE" grant all "$BUNDLE_ID" 2>/dev/null || true
 
+echo "=== Making test certificates ==="
+CERTS="$OUT/test-certs"
+if python3 scripts/mochi/make_test_certificate.py "$CERTS" > "$OUT/test-certs.log" 2>&1; then
+  cat "$OUT/test-certs.log"
+  DATA=$(xcrun simctl get_app_container "$DEVICE" "$BUNDLE_ID" data 2>/dev/null)
+  if [ -n "$DATA" ]; then
+    mkdir -p "$DATA/Documents/MochiSmokeCert"
+    cp -R "$CERTS"/. "$DATA/Documents/MochiSmokeCert/"
+  else
+    warn "Couldn't find the app's folder in the simulator; certificate test skipped."
+  fi
+else
+  cat "$OUT/test-certs.log"
+  warn "Couldn't make test certificates; certificate test skipped."
+fi
+
 echo "=== Running the crash test ==="
 REPORTS="$HOME/Library/Logs/DiagnosticReports"
 date > "$OUT/start-marker"
@@ -110,6 +126,14 @@ for report in $CRASHES; do
   echo "=== Crash report: $report ==="
   head -n 120 "$report"
 done
+
+if grep -q "MOCHI_SMOKE: cert .*FAILED" "$OUT/app.log"; then
+  grep "MOCHI_SMOKE: cert" "$OUT/app.log"
+  fail "Adding a certificate failed in the crash test."
+fi
+if grep -q "MOCHI_SMOKE: cert test: finished" "$OUT/app.log"; then
+  echo "Certificate import test passed."
+fi
 
 if grep -q "MOCHI_SMOKE: DONE" "$OUT/app.log" && [ -z "$CRASHES" ]; then
   echo "Crash test passed: every screen opened without crashing."

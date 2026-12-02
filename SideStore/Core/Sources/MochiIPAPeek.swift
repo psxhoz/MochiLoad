@@ -62,7 +62,7 @@ enum MochiIPAPeek
     /// The app's Info.plist values. `size` is the file size in bytes (GitHub lists it for every file).
     static func info(for url: URL, size: Int64) async throws -> Info
     {
-        if let cached = self.cachedInfo(for: url, size: size) { return cached }
+        if !url.isFileURL, let cached = self.cachedInfo(for: url, size: size) { return cached }
 
         let plist = try await self.readInfoPlist(url: url, size: size)
         guard let bundleID = plist["CFBundleIdentifier"] as? String, !bundleID.isEmpty else { throw MochiIPAPeekError.notAnApp }
@@ -78,8 +78,15 @@ enum MochiIPAPeek
 
         let info = Info(bundleIdentifier: bundleID, name: name, version: version, buildVersion: build,
                         minOSVersion: plist["MinimumOSVersion"] as? String, privacy: privacy)
-        self.store(info, for: url, size: size)
+        if !url.isFileURL { self.store(info, for: url, size: size) }
         return info
+    }
+
+    /// Info.plist values of an .ipa on this iPhone.
+    static func info(forLocalFile url: URL) async throws -> Info
+    {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        return try await self.info(for: url, size: size)
     }
 
     // MARK: - Zip reading
@@ -229,6 +236,13 @@ enum MochiIPAPeek
     private static func fetch(_ url: URL, from offset: Int64, length: Int64, totalSize: Int64) async throws -> Data
     {
         guard length > 0 else { return Data() }
+        if url.isFileURL
+        {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            try handle.seek(toOffset: UInt64(offset))
+            return try handle.read(upToCount: Int(length)) ?? Data()
+        }
         var request = URLRequest(url: url)
         request.setValue("bytes=\(offset)-\(offset + length - 1)", forHTTPHeaderField: "Range")
         request.setValue("MochiLoad", forHTTPHeaderField: "User-Agent")
